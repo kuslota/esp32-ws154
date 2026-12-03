@@ -137,7 +137,7 @@ static void clean(void)
 
 static void gray_view_reaches_display(void)
 {
-    static const uint8_t image[GAME_VIEW_IMAGE_MAX_BYTES];
+    static const uint8_t image[GAME_VIEW_MAX_BYTES];
     epd_present_t p = fresh();
     epd_present_set_gray_view(&p, image, (game_view_t){0, 0, 200, 200});
     assert(epd_present(&p, true) && gray_game == image && gray_view.width == 200 && gray_view.height == 200);
@@ -145,6 +145,27 @@ static void gray_view_reaches_display(void)
     assert(epd_present(&p, true) && game_view_equal(gray_view, GAME_VIEW_CLASSIC));
     epd_present_set_gray_view(&p, NULL, (game_view_t){0});
     assert(epd_present(&p, true) && !gray_game);
+}
+
+/* A full refresh only reaches black and white; the planner still has to drive the grays. */
+static void gray_continues_after_a_full_refresh(void)
+{
+    static const uint8_t image[GAME_VIEW_MAX_BYTES];
+    const game_view_t whole = {0, 0, 200, 200};
+    epd_present_t p = fresh();
+    current.mode = DISPLAY_GRAYSCALE;
+    epd_present_set_gray_view(&p, image, whole);
+    pending = 4;
+    assert(epd_present(&p, true) && fulls == 1 && epd_present_service_deadline(&p) == 0);
+    pending = 0;
+    assert(epd_present_service(&p) == 0 && updates == 1);
+
+    epd_present_set_gray_view(&p, NULL, whole);
+    assert(epd_present(&p, true) && !gray_game);
+    epd_present_set_gray_view(&p, image, whole);
+    pending = 4;
+    assert(epd_present_clean(&p) == ESP_OK && fulls == 2 && gray_game == image);
+    assert(epd_present_service_deadline(&p) == 0);
 }
 
 static void failure(void)
@@ -165,6 +186,7 @@ int main(void)
     handover();
     clean();
     gray_view_reaches_display();
+    gray_continues_after_a_full_refresh();
     failure();
     return 0;
 }

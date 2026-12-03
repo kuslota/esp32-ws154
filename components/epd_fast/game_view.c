@@ -1,11 +1,13 @@
 #include "game_view.h"
+#include "esp_heap_caps.h"
 #include <string.h>
 
 #define FILL_ROW (200 / 4)
 #define FILL_HEIGHT 180
-#define FILL_TOP 10
 
-static uint8_t scaled[GAME_VIEW_MAX_BYTES], previous[GAME_VIEW_MAX_BYTES];
+static uint8_t scaled[FILL_ROW * FILL_HEIGHT];
+/* A whole-panel row cache: kept out of internal RAM, which games and Bluetooth need. */
+static uint8_t *previous;
 static bool valid;
 
 void game_view_reset(void) { valid = false; }
@@ -28,6 +30,13 @@ const uint8_t *game_view_scale(const uint8_t *packed)
 
 static bool row_changed(const uint8_t *image, unsigned y)
 {
+    if (!previous) {
+        previous = heap_caps_malloc(GAME_VIEW_MAX_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!previous) previous = heap_caps_malloc(GAME_VIEW_MAX_BYTES, MALLOC_CAP_8BIT);
+        /* Without a cache every row counts as changed. */
+        if (!previous) return true;
+        valid = false;
+    }
     const uint8_t *line = image + y * FILL_ROW;
     uint8_t *old = previous + y * FILL_ROW;
     if (valid && !memcmp(old, line, FILL_ROW)) return false;
@@ -35,7 +44,7 @@ static bool row_changed(const uint8_t *image, unsigned y)
     return true;
 }
 
-unsigned game_view_convert_fast(const uint8_t *image, uint8_t *panel)
+unsigned game_view_convert_fast_view(const uint8_t *image, uint8_t *panel, game_view_t view)
 {
     /* Same ordered dither as gb_video_convert_fast. */
     static uint8_t lookup[4][256];
@@ -53,11 +62,11 @@ unsigned game_view_convert_fast(const uint8_t *image, uint8_t *panel)
         ready = true;
     }
     unsigned rows = 0;
-    for (unsigned y = 0; y < FILL_HEIGHT; ++y) {
+    for (unsigned y = 0; y < view.height; ++y) {
         if (!row_changed(image, y)) continue;
         ++rows;
         const uint8_t *line = image + y * FILL_ROW, *map = lookup[y & 3];
-        uint8_t *dst = panel + (y + FILL_TOP) * 25;
+        uint8_t *dst = panel + (y + view.y) * 25;
         for (unsigned x = 0; x < 25; ++x)
             dst[x] = (uint8_t)((map[line[2*x]] << 4) | map[line[2*x+1]]);
     }
@@ -65,11 +74,21 @@ unsigned game_view_convert_fast(const uint8_t *image, uint8_t *panel)
     return rows;
 }
 
-unsigned game_view_prepare_gray(const uint8_t *image, uint8_t *panel)
+unsigned game_view_convert_fast(const uint8_t *image, uint8_t *panel)
+{
+    return game_view_convert_fast_view(image, panel, GAME_VIEW_FILL);
+}
+
+unsigned game_view_prepare_gray_view(const uint8_t *image, uint8_t *panel, game_view_t view)
 {
     unsigned rows = 0;
-    for (unsigned y = 0; y < FILL_HEIGHT; ++y) rows += row_changed(image, y);
-    memset(panel + FILL_TOP * 25, 0, FILL_HEIGHT * 25);
+    for (unsigned y = 0; y < view.height; ++y) rows += row_changed(image, y);
+    memset(panel + view.y * 25, 0, view.height * 25);
     valid = true;
     return rows;
+}
+
+unsigned game_view_prepare_gray(const uint8_t *image, uint8_t *panel)
+{
+    return game_view_prepare_gray_view(image, panel, GAME_VIEW_FILL);
 }

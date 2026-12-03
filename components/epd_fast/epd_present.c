@@ -73,7 +73,8 @@ bool epd_present(epd_present_t *p, bool changed)
     if (!error && (initial || mode_changed)) {
         /* RAM contents and timing differ per mode, so a mode change establishes a clean reference. */
         error = epd_present_full_refresh(p, p->display); ++p->updates;
-        p->analog = false; p->settling = 0; p->mode = config.mode;
+        /* A full refresh only reaches black and white; grays are still to be driven. */
+        p->analog = false; p->settling = error ? 0 : epd_present_pending(p); p->mode = config.mode;
         p->dither_black = config.dither_black; p->dither_white = config.dither_white;
     } else if (!error) {
         error = fast_display_update(p->display, p->config.frame); p->updates += epd_present_partial_activations(p);
@@ -124,10 +125,11 @@ int epd_present_service(epd_present_t *p)
 
 esp_err_t epd_present_clean(epd_present_t *p)
 {
+    fast_display_set_gray_game_view(p->gray_source, p->gray_view);
     const epd_present_mode_t config = p->config.mode();
     esp_err_t error = epd_present_full_refresh(p, p->display);
     ++p->updates;
-    p->analog = false; p->settling = 0; p->mode = config.mode;
+    p->analog = false; p->settling = error ? 0 : epd_present_pending(p); p->mode = config.mode;
     p->dither_black = config.dither_black; p->dither_white = config.dither_white;
     return error;
 }

@@ -132,7 +132,7 @@ static void layout_delivery(unsigned step, const uint8_t *image, game_view_t vie
     check_layout(step,has_game,expected_cached_view);
 }
 static void variable_layout_workload(unsigned base) {
-    const game_view_t classic=GAME_VIEW_CLASSIC, fill=GAME_VIEW_FILL, zero={0};
+    const game_view_t classic=GAME_VIEW_CLASSIC, fill=GAME_VIEW_FILL, full=GAME_VIEW_FULL, zero={0};
     memset(&old_plan,0,sizeof(old_plan)); memset(&new_plan,0,sizeof(new_plan));
     memset(old_history,0,sizeof(old_history)); memset(new_history,0,sizeof(new_history));
     memset(binary,0,sizeof(binary)); memset(game,0xff,sizeof(game));
@@ -176,6 +176,11 @@ static void variable_layout_workload(unsigned base) {
     /* Async begin+join also receives and commits the predicted follow masks. */
     new_complete(b,w,fb,fw);
     check_layout(base+8,true,fill);
+    set_view_pixel(full,0,0,3); set_view_pixel(full,199,199,1); set_view_pixel(full,100,99,2);
+    binary[0] ^= 0x80; binary[199*25+24] ^= 0x01;
+    layout_delivery(base+9,game,full,true,full);
+    layout_delivery(base+10,NULL,classic,false,full);
+    layout_delivery(base+11,game,full,true,full);
     async_always=0;
 }
 static void prime_route_state(unsigned index, unsigned origin, unsigned route_step) {

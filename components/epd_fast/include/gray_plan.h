@@ -22,7 +22,7 @@ typedef union {
 typedef struct { uint8_t origin, black_steps, white_steps; } gray_history_t;
 typedef struct {
     gray_pixel_t pixel[GRAY_PIXELS];
-    uint8_t active[GRAY_PIXELS/8], previous_binary[GRAY_PIXELS/8], previous_game[GAME_VIEW_IMAGE_MAX_BYTES];
+    uint8_t active[GRAY_PIXELS/8], previous_binary[GRAY_PIXELS/8], previous_game[GAME_VIEW_MAX_BYTES];
     unsigned pending;
     gray_config_t config;
     bool had_game;

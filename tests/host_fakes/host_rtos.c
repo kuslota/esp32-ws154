@@ -134,7 +134,9 @@ void vTaskNotifyGiveFromISR(TaskHandle_t task, BaseType_t *woken)
 uint32_t ulTaskNotifyTake(BaseType_t clear, TickType_t wait)
 {
     assert(running);
-    if (!running->notifications && wait != portMAX_DELAY) { vTaskDelay(wait); return 0; } /* Timed out. */
+    /* A timed wait ends in the first tick that brings a notification, e.g. from host_delay_hook. */
+    for (; !running->notifications && wait && wait != portMAX_DELAY; --wait) vTaskDelay(1);
+    if (!running->notifications && wait != portMAX_DELAY) return 0; /* Timed out. */
     if (!running->notifications) longjmp(*blocked, 1);
     uint32_t taken = running->notifications;
     running->notifications = clear ? 0 : taken - 1;

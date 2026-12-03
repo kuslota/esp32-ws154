@@ -16,7 +16,9 @@ esp_err_t epd_present_full_refresh(epd_present_t *p, ssd1681_handle_t d)
 
 unsigned epd_present_partial_activations(const epd_present_t *p)
 {
-    return p->config.mode().mode == DISPLAY_GRAYSCALE ? fast_display_gray_last_scans() : 1;
+    const display_mode_t mode = p->config.mode().mode;
+    if (mode == DISPLAY_STANDARD) return fast_display_standard_last_scans();
+    return mode == DISPLAY_GRAYSCALE ? fast_display_gray_last_scans() : 1;
 }
 
 bool epd_present_lifetime_reached(const epd_present_t *p)
@@ -73,7 +75,7 @@ bool epd_present(epd_present_t *p, bool changed)
         p->dither_black = config.dither_black; p->dither_white = config.dither_white;
     } else if (!error) {
         error = fast_display_update(p->display, p->config.frame); p->updates += epd_present_partial_activations(p);
-        if (!error) p->analog = true;
+        if (!error) p->analog = config.mode != DISPLAY_STANDARD;
         p->settling = fast_display_pending(p->display);
     }
     p->last_drive = esp_timer_get_time();
@@ -120,8 +122,10 @@ int epd_present_service(epd_present_t *p)
 
 esp_err_t epd_present_clean(epd_present_t *p)
 {
+    const epd_present_mode_t config = p->config.mode();
     esp_err_t error = epd_present_full_refresh(p, p->display);
     ++p->updates;
-    p->analog = false;
+    p->analog = false; p->settling = 0; p->mode = config.mode;
+    p->dither_black = config.dither_black; p->dither_white = config.dither_white;
     return error;
 }

@@ -1,4 +1,7 @@
 #pragma once
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Test-side controls for the ESP-IDF fakes in this directory. The fakes are
  * deterministic: time only moves when code calls vTaskDelay or a test moves it. */
 #include <stdbool.h>
@@ -115,3 +118,6 @@ const host_nvs_entry_t *host_nvs_find(const char *space, const char *key);
 uint8_t host_nvs_u8(const char *space, const char *key);
 void host_nvs_erase(const char *space, const char *key);
 void host_nvs_restore(const char *space, const char *key, const host_nvs_entry_t *entry);
+#ifdef __cplusplus
+}
+#endif

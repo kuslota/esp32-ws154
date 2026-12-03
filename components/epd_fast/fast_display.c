@@ -2,7 +2,6 @@
 #include "drive_counters.h"
 #include "gray_plan.h"
 #include "gray_plan_parallel.h"
-#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -82,7 +81,10 @@ esp_err_t fast_display_set_gray_adaptive(const gray_adaptive_t *config) {
     gray_adaptive=*config;gray_attach_policy();
     return ESP_OK;
 }
-static DMA_ATTR uint8_t gray_follow_black[SSD1681_FRAME_BYTES], gray_follow_white[SSD1681_FRAME_BYTES];
+/* Plain zeroed statics land in .bss, internal DMA-capable RAM. DMA_ATTR puts them in .dram1,
+ * initialized data that also stores these zero bytes in the flash image. */
+static uint8_t gray_follow_black[SSD1681_FRAME_BYTES] __attribute__((aligned(4)));
+static uint8_t gray_follow_white[SSD1681_FRAME_BYTES] __attribute__((aligned(4)));
 esp_err_t fast_display_set_gray_holds(unsigned mask)
 {
     if (!gray_hold_valid(mask)) return ESP_ERR_INVALID_ARG;
@@ -118,11 +120,15 @@ esp_err_t fast_display_set_gray_config(const gray_config_t *config)
     return ESP_OK;
 }
 
-static DMA_ATTR uint8_t previous[SSD1681_FRAME_BYTES];
-static DMA_ATTR uint8_t black[SSD1681_FRAME_BYTES], white[SSD1681_FRAME_BYTES];
+static uint8_t previous[SSD1681_FRAME_BYTES];
+static uint8_t black[SSD1681_FRAME_BYTES] __attribute__((aligned(4)));
+static uint8_t white[SSD1681_FRAME_BYTES] __attribute__((aligned(4)));
 static ssd1681_handle_t owner;
 static display_mode_t selected;
 static unsigned updates;
+static unsigned standard_last_scans;
+
+unsigned fast_display_standard_last_scans(void) { return standard_last_scans; }
 static bool prepared;
 static int64_t last_start;
 static bool hold_end_pending;
@@ -131,6 +137,7 @@ static int64_t scan_cost_us = 40000;
 unsigned fast_display_pending(ssd1681_handle_t d)
 {
     if (!d || d != owner) return 0;
+    if (selected == DISPLAY_STANDARD) return 0;
     if (selected == DISPLAY_GRAYSCALE)
         return gray_plan ? (gray_plan->pending ? gray_plan->pending : hold_end_pending ? 1 : 0) : 0;
     if (!drive_counters) return 0;
@@ -169,6 +176,16 @@ esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mo
 {
     if (!d || !frame || mode >= DISPLAY_MODE_COUNT) return ESP_ERR_INVALID_ARG;
     owner = NULL; prepared = false;
+    standard_last_scans = 0;
+    if (mode == DISPLAY_STANDARD) {
+        hold_end_pending = false;
+        ssd1681_timing_t timing;
+        esp_err_t error = ssd1681_vendor_full(d, frame, SSD1681_FRAME_BYTES, &timing);
+        if (error) return error;
+        memcpy(previous, frame, sizeof(previous));
+        owner = d; selected = mode; updates = 0; last_start = 0;
+        return ESP_OK;
+    }
     const bool gray = mode == DISPLAY_GRAYSCALE;
     if (gray) {
         esp_err_t reserve=gray_resources(gray_adaptive.history_mode,gray_adaptive.weak_wl);
@@ -389,6 +406,20 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
 {
     if (!d || !frame) return ESP_ERR_INVALID_ARG;
     if (d != owner) return ESP_ERR_INVALID_STATE;
+    if (selected == DISPLAY_STANDARD) {
+        standard_last_scans = 0;
+        if (!memcmp(previous, frame, sizeof(previous))) return ESP_OK;
+        esp_err_t error;
+        if (updates >= STANDARD_CLEAN_INTERVAL) error = fast_display_full(d, frame, selected);
+        else {
+            ssd1681_timing_t timing;
+            error = ssd1681_vendor_partial(d, frame, sizeof(previous), &timing);
+            if (!error) { memcpy(previous, frame, sizeof(previous)); ++updates; }
+        }
+        if (error) { owner = NULL; return error; }
+        standard_last_scans = 1;
+        return ESP_OK;
+    }
     if (selected == DISPLAY_GRAYSCALE) return gray_update(d, frame);
     if (!hold_end_pending && !drive_counters->pending_pixels &&
         !memcmp(previous, frame, sizeof(previous))) return ESP_OK;

@@ -12,6 +12,7 @@ extern "C" {
 #define DITHER_PULSES_DEFAULT 8u
 #define DITHER_PULSES_MAX 8u
 #define FAST_DISPLAY_IMAGE_PERIOD_US 33334u
+#define STANDARD_CLEAN_INTERVAL 30u
 
 /* Select a wake time that leaves room for a whole completion scan. A new
  * image takes priority when no completion scan fits; never queue old images. */
@@ -23,7 +24,7 @@ static inline int64_t fast_display_wake_time(int64_t now, int64_t ready, int64_t
 }
 /* A 30 ms lower bound tolerates small per-slot preparation differences without accumulating drift. */
 static inline unsigned fast_display_drive_period_us(display_mode_t mode) { return mode == DISPLAY_GRAYSCALE ? 15000 : 30000; }
-static inline const char *fast_display_drive_name(display_mode_t mode) { return mode == DISPLAY_GRAYSCALE ? "GRAY" : "DITHER"; }
+static inline const char *fast_display_drive_name(display_mode_t mode) { return mode == DISPLAY_STANDARD ? "STANDARD" : mode == DISPLAY_GRAYSCALE ? "GRAY" : "DITHER"; }
 static inline int64_t fast_display_next_image(int64_t deadline, int64_t now) {
     if (!deadline) return now + FAST_DISPLAY_IMAGE_PERIOD_US;
     if (now < deadline) return deadline;
@@ -47,6 +48,7 @@ esp_err_t fast_display_set_gray_immediate(unsigned enabled);
 esp_err_t fast_display_set_gray_holds(unsigned mask);
 /* Physical partial attempts in the last grayscale update, including its HOLD. */
 unsigned fast_display_gray_last_scans(void);
+unsigned fast_display_standard_last_scans(void);
 
 
 esp_err_t fast_display_set_dither_pulses(unsigned black, unsigned white);

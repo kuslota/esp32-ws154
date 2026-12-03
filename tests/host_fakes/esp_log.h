@@ -1,4 +1,7 @@
 #pragma once
+#ifdef __cplusplus
+extern "C" {
+#endif
 #include <stdarg.h>
 #include "esp_err.h"
 
@@ -11,3 +14,6 @@ void host_log(char level, const char *tag, const char *format, ...) __attribute_
 
 typedef int (*vprintf_like_t)(const char *format, va_list args);
 vprintf_like_t esp_log_set_vprintf(vprintf_like_t func);
+#ifdef __cplusplus
+}
+#endif

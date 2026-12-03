@@ -28,6 +28,7 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
 { (void)frame; assert(d == live); ++updates; return update_error; }
 unsigned fast_display_pending(ssd1681_handle_t d) { return d == live ? pending : 0; }
 unsigned fast_display_gray_last_scans(void) { return gray_scans; }
+unsigned fast_display_standard_last_scans(void) { return 1; }
 void fast_display_set_gray_game(const uint8_t *packed) { gray_game = packed; }
 void fast_display_wait_slot(ssd1681_handle_t d, int64_t deadline) { (void)d; (void)deadline; }
 
@@ -118,6 +119,21 @@ static void handover(void)
     assert(epd_present(&p, true) && fulls == 2 && updates == 1);
 }
 
+static void clean(void)
+{
+    epd_present_t p = fresh();
+    assert(epd_present(&p, true));
+    pending = 5;
+    assert(epd_present(&p, true) && epd_present_service_deadline(&p) == 0);
+    current.mode = DISPLAY_STANDARD;
+    pending = 0;
+    assert(epd_present_clean(&p) == ESP_OK && fulls == 2 && full_mode == DISPLAY_STANDARD);
+    assert(epd_present_service_deadline(&p) == INT64_MAX);
+    const unsigned before = updates;
+    assert(epd_present_service(&p) == 0 && updates == before);
+    assert(epd_present(&p, true) && fulls == 2 && updates == before + 1);
+}
+
 static void failure(void)
 {
     epd_present_t p = fresh();
@@ -134,6 +150,7 @@ int main(void)
     renewal();
     analog_off();
     handover();
+    clean();
     failure();
     return 0;
 }
@@ -141,4 +158,4 @@ int main(void)
 
 run(CODE, modules=['epd_present.c'])
 print('PASS: presenter renews the panel at the update cap, powers analog off 750 ms after the last drive, '
-      'adopts a game handle, refreshes fully on mode or pulse change, and closes on errors')
+      'adopts a game handle, refreshes fully on mode or pulse change, settles on a clean, and closes on errors')

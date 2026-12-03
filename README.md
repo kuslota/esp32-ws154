@@ -10,7 +10,7 @@ latch). Written for InkBoy, usable on its own.
 | Component | Public headers | Purpose |
 | --- | --- | --- |
 | `ssd1681_fast` | `ssd1681_fast.h`, `ssd1681_gray_waveform.h` | Panel driver: SPI transport, fixed waveforms, whitelisted command set. |
-| `epd_fast` | `fast_display.h`, `epd_present.h`, `game_view.h`, `gray_plan.h`, `gray_plan_parallel.h`, `gray_config.h`, `gray_adaptive.h`, `gray_profile.h`, `gray_default_profile.h`, `display_mode.h`, `drive_counters.h` | Display task and scheduler, grayscale planner (serial and two-core), game viewports, panel presenter. |
+| `epd_fast` | `fast_display.h`, `epd_present.h`, `game_view.h`, `gray_plan.h`, `gray_plan_parallel.h`, `gray_config.h`, `gray_adaptive.h`, `gray_profile.h`, `gray_default_profile.h`, `display_mode.h`, `drive_counters.h` | Display task and scheduler with three modes (fast dithered, fast grayscale, and the panel's stock partial refresh with a periodic cleaning full refresh), grayscale planner (serial and two-core), game viewports, panel presenter. |
 | `ws154_pins` | `ws154_pins.h` | Named GPIOs: panel, buttons, battery latch, codec rail, I2S, I2C, USB, SD. |
 | `game_audio` | `game_audio.h` | Mono signed 16-bit output through the ES8311 at 31.25 kHz clocked from the crystal. Bundles esp_codec_dev 1.3.4 (Apache-2.0). |
 | `ws154_power` | `ws154_power.h`, `usb_detect.h` | Battery latch, ext0 wake and deep-sleep holds, `ws154_idle_wait` light-sleep sequencing, USB D+ plug detection. |

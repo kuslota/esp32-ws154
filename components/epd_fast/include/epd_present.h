@@ -57,6 +57,7 @@ bool epd_present_once(epd_present_t *p, const char *label);
 int epd_present_service(epd_present_t *p);
 /* When service next has work: 0 while settling, the analog power-down time, else INT64_MAX. */
 int64_t epd_present_service_deadline(const epd_present_t *p);
+/* Full refresh of config.frame on the held handle in the current mode; leaves nothing settling. */
 esp_err_t epd_present_clean(epd_present_t *p);
 
 /* Borrowed, not copied: the image must stay valid until cleared with NULL or a take. */

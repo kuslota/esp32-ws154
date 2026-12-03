@@ -1,4 +1,7 @@
 #pragma once
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Fake SSD1681 driver with the state rules of the real one: the order and
  * preconditions of the vendor calls are asserted, scans advance the virtual
  * clock, and a test can inject failures or observe each delivered scan. */
@@ -12,6 +15,7 @@ typedef struct {
     bool powered, analog, prepared, explicit_masks, fast_transport, continuous_play;
     unsigned frame_rate, strength, wave_mode, mixed_frames;
     unsigned continuous_enables, updates, fulls, scans, resumes, analog_offs, destroys, strength_changes, special_pixels;
+    unsigned stock_partials;
     uint8_t physical[SSD1681_FRAME_BYTES];
     int64_t last_scan_start;
     int64_t scan_start[HOST_PANEL_SCANS], scan_end[HOST_PANEL_SCANS];
@@ -32,3 +36,6 @@ typedef struct {
 
 extern host_panel_t host_panel;
 void host_panel_reset(void);
+#ifdef __cplusplus
+}
+#endif

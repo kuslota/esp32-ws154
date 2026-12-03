@@ -1,4 +1,7 @@
 #pragma once
+#ifdef __cplusplus
+extern "C" {
+#endif
 #include "freertos/FreeRTOS.h"
 
 typedef struct host_task *TaskHandle_t;
@@ -28,3 +31,6 @@ typedef struct {
 UBaseType_t uxTaskGetNumberOfTasks(void);
 UBaseType_t uxTaskGetSystemState(TaskStatus_t *array, UBaseType_t size, uint32_t *total_runtime);
 BaseType_t xTaskGetCoreID(TaskHandle_t task);
+#ifdef __cplusplus
+}
+#endif

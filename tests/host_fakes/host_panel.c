@@ -73,6 +73,19 @@ esp_err_t ssd1681_vendor_enable_mixed(ssd1681_handle_t d)
     return ESP_OK;
 }
 
+esp_err_t ssd1681_vendor_partial(ssd1681_handle_t d, const uint8_t *frame,
+                               size_t length, ssd1681_timing_t *timing)
+{
+    assert(d && frame && length == SSD1681_FRAME_BYTES && !P.explicit_masks && P.fulls);
+    if (P.scan_fails) return HOST_PANEL_ERROR;
+    ++P.updates; ++P.stock_partials;
+    memcpy(P.physical, frame, length);
+    P.analog = false;
+    host_clock_us += 300000;
+    *timing = (ssd1681_timing_t){.busy_us = 300000};
+    return ESP_OK;
+}
+
 esp_err_t ssd1681_vendor_set_mixed_frames(ssd1681_handle_t d, unsigned frames)
 {
     assert(d && !P.analog && !P.prepared && frames == 1);

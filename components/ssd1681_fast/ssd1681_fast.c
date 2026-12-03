@@ -473,7 +473,7 @@ static esp_err_t vendor_partial_prepare(struct ssd1681_device *d)
         ESP_RETURN_ON_ERROR(vendor_load(d, true), TAG, "vendor partial package");
         /* SSD1681 R37 F[6]: 0 disables automatic RAM ping-pong. Mixed scans
          * supply both planes, so no implicit previous image. */
-        const uint8_t partial_config[] = {0,0,0,0,0,0,0,0,0,0};
+        const uint8_t partial_config[] = {0,0,0,0,0,d->vendor_mixed ? 0 : 0x40,0,0,0,0};
         ESP_RETURN_ON_ERROR(reg_write(d, CMD_VENDOR_PARTIAL, partial_config,
                                       sizeof(partial_config)), TAG, "vendor partial options");
         ESP_RETURN_ON_ERROR(reg_byte(d, CMD_BORDER, 0x80), TAG, "vendor partial border");
@@ -520,6 +520,21 @@ esp_err_t ssd1681_vendor_full(ssd1681_handle_t d, const uint8_t *frame,
     heap_caps_free(d->gray_wave_planes);d->gray_wave_planes=NULL;
     d->vendor_skip_hold_frame = false;
     return vendor_result(d, vendor_full_run(d, frame, timing), false);
+}
+
+esp_err_t ssd1681_vendor_partial(ssd1681_handle_t d, const uint8_t *frame,
+                               size_t length, ssd1681_timing_t *timing)
+{
+    if (!d || !frame || !timing || length != SSD1681_FRAME_BYTES) return ESP_ERR_INVALID_ARG;
+    *timing = (ssd1681_timing_t){0};
+    if (!d->powered || d->fault || !d->vendor_profile || !d->full_done || d->vendor_mixed ||
+        clean_limit_reached(d) || update_limit_reached(d, 1)) return ESP_ERR_INVALID_STATE;
+    increment_saturated(&d->updates);
+    esp_err_t error = vendor_partial_prepare(d);
+    int64_t upload;
+    if (!error) error = ssd1681_write_frame(d, frame, length, false, &upload);
+    if (!error) error = activate(d, 0xcf, timing);
+    return vendor_result(d, error, true);
 }
 
 esp_err_t ssd1681_vendor_enable_mixed(ssd1681_handle_t d)

@@ -174,10 +174,11 @@ static void event(void)
     case 3: /* Panel power cycle. */
         assert(!ssd1681_power_off(panel)); assert(!ssd1681_power_on(panel)); start_session();
         break;
-    case 4: /* Return to the stock full profile, then resume mixed scans. */
+    case 4: { /* Stock partial session in between, then back to mixed. */
         assert(!ssd1681_vendor_full(panel, frame, 5000, &t));
+        for (unsigned n = 1 + below(3); n--;) { frame[below(5000)] ^= 0xff; assert(!ssd1681_vendor_partial(panel, frame, 5000, &t)); }
         start_session();
-        break;
+        break; }
     case 5: { /* Transport fault: the session dies and a new driver instance starts over. */
         host_spi_error = ESP_FAIL;
         memset(black, 0, sizeof black); memset(white, 0xff, sizeof white);

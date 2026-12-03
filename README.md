@@ -39,7 +39,7 @@ sdkconfig settings:
   light sleep in `ws154_idle_wait`. InkBoy also sets `CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP=n`.
 - `CONFIG_GAME_AUDIO_I2S_LOCK_SWAP` (Kconfig under "Game audio", default on, needs PM_ENABLE): lets DFS drop
   below 80 MHz while crystal-clocked I2S plays. It uses the private `i2s_private.h` and is checked on
-  ESP-IDF 6.1.x only; turn it off on other versions.
+  ESP-IDF 5.5.1 to 5.5.x and 6.1.x only; turn it off on other versions.
 
 ## Use from PlatformIO (Arduino or ESP-IDF framework)
 
@@ -51,9 +51,35 @@ build_flags =
 ```
 
 `library.json` compiles every component's sources and adds their include dirs. The Kconfig options are not set,
-so the audio lock swap is off. The Arduino core's prebuilt SDK (3.3.5) is built without `CONFIG_PM_ENABLE`, so DFS
-and automatic light sleep are not available there unless you rebuild the SDK libraries. The headers carry
-`extern "C"` guards. Arduino core 3.3.5 (pioarduino, ESP-IDF 5.5) compiles and links, with and without the interrupt option.
+so the audio lock swap is off unless the build defines it. The Arduino core's prebuilt SDK is built without
+`CONFIG_PM_ENABLE`, so DFS and automatic light sleep need the SDK libraries rebuilt (pioarduino hybrid compile with
+`custom_sdkconfig`, which builds them from the `framework-espidf` package, 5.5.1 at the time of writing). The
+headers carry `extern "C"` guards. Arduino core 3.3.5 (pioarduino, ESP-IDF 5.5) compiles and links, with and
+without the interrupt option.
+
+For the audio lock swap on such a build add `-DCONFIG_GAME_AUDIO_I2S_LOCK_SWAP=1` (PM must be enabled in the
+rebuilt SDK, otherwise the file compiles to a no-op). `game_audio_i2s_pm.c` includes the private `i2s_private.h`,
+which lives in the `framework-espidf` package, not in the Arduino SDK headers. `tools/pio_extra.py`, run by
+PlatformIO for this library, adds `<framework-espidf>/components/esp_driver_i2s` to the include path when
+that define is present. Without it, add the path yourself:
+
+```ini
+build_flags =
+  -DCONFIG_GAME_AUDIO_I2S_LOCK_SWAP=1
+  -I${platformio.packages_dir}/framework-espidf/components/esp_driver_i2s
+```
+
+A consumer that needs only some components sets `custom_ws154_components` in its environment, for example
+`custom_ws154_components = game_audio ws154_pins`, and only those directories under `components/` are compiled.
+PlatformIO links every object of a library, so this is how two copies of a symbol (an older display driver
+next to `ssd1681_fast`) are kept apart. Unset, everything is built.
+
+The IDF that built the SDK libraries must be the one whose `i2s_private.h` is compiled; the file refuses versions
+outside 5.5.1 to 5.5.x and 6.1.x.
+
+`game_audio` takes the I2C master bus of its configured port when one exists (Arduino `Wire` owns port 0) and
+never deletes a bus it did not create. Set `rail = -1` when the application keeps the codec supply on itself.
+`game_audio_es8311_playback_regs` lists the low-power playback register writes, for another codec owner to apply.
 
 ## Host tests and safety check
 

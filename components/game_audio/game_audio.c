@@ -41,6 +41,7 @@ typedef struct {
 static codec_control_t s_control;
 static const audio_codec_if_t *s_codec;
 static i2c_master_bus_handle_t s_i2c_bus;
+static bool s_i2c_bus_owned;
 static i2s_chan_handle_t s_tx;
 static QueueHandle_t s_queue;
 static TaskHandle_t s_task;
@@ -137,8 +138,9 @@ static void audio_release(void)
         s_tx = NULL;
     }
     if (s_i2c_bus) {
-        (void)i2c_del_master_bus(s_i2c_bus);
+        if (s_i2c_bus_owned) (void)i2c_del_master_bus(s_i2c_bus);
         s_i2c_bus = NULL;
+        s_i2c_bus_owned = false;
     }
     set_pin(s_config.rail, rail_level(false));
     s_ready = false;
@@ -146,19 +148,20 @@ static void audio_release(void)
 
 /* es8311_start() also powers the ADC path, which InkBoy never uses. Line-out (13) and low-power
  * bits (0F/0E/00) were measured at -8 mA with unchanged loudness. */
+const game_audio_es8311_reg_t game_audio_es8311_playback_regs[GAME_AUDIO_ES8311_PLAYBACK_REG_COUNT] = {
+    {ES8311_SYSTEM_REG0F, 0x84},
+    {ES8311_SYSTEM_REG0E, 0x66},       /* PDN_PGA | PDN_MOD | low-power bit */
+    {ES8311_SYSTEM_REG0D, 0x31},       /* PDN_ADCBIASGEN | PDN_ADCVREFGEN; DAC VREF stays up */
+    {ES8311_CLK_MANAGER_REG01, 0x35},  /* clear CLKADC_ON and ANACLKADC_ON */
+    {ES8311_SYSTEM_REG13, 0x00},
+    {ES8311_RESET_REG00, 0x84},
+};
+
 static bool codec_apply_playback_config(void)
 {
-    static const uint8_t writes[][2] = {
-        {ES8311_SYSTEM_REG0F, 0x84},
-        {ES8311_SYSTEM_REG0E, 0x66},       /* PDN_PGA | PDN_MOD | low-power bit */
-        {ES8311_SYSTEM_REG0D, 0x31},       /* PDN_ADCBIASGEN | PDN_ADCVREFGEN; DAC VREF stays up */
-        {ES8311_CLK_MANAGER_REG01, 0x35},  /* clear CLKADC_ON and ANACLKADC_ON */
-        {ES8311_SYSTEM_REG13, 0x00},
-        {ES8311_RESET_REG00, 0x84},
-    };
-    for (size_t i = 0; i < sizeof(writes) / sizeof(writes[0]); ++i) {
-        uint8_t value = writes[i][1];
-        if (codec_write_reg(NULL, writes[i][0], 1, &value, 1) != ESP_OK) return false;
+    for (size_t i = 0; i < GAME_AUDIO_ES8311_PLAYBACK_REG_COUNT; ++i) {
+        uint8_t value = game_audio_es8311_playback_regs[i].value;
+        if (codec_write_reg(NULL, game_audio_es8311_playback_regs[i].reg, 1, &value, 1) != ESP_OK) return false;
     }
     return true;
 }
@@ -193,8 +196,14 @@ static bool codec_init(unsigned sample_rate)
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true,
     };
-    err = i2c_new_master_bus(&bus_cfg, &s_i2c_bus);
-    if (err != ESP_OK) goto fail;
+    /* Arduino's Wire creates its bus on the same port before this runs; the bus is not ours to delete. */
+    if (i2c_master_get_bus_handle(s_config.i2c_port, &s_i2c_bus) == ESP_OK) {
+        s_i2c_bus_owned = false;
+    } else {
+        err = i2c_new_master_bus(&bus_cfg, &s_i2c_bus);
+        if (err != ESP_OK) goto fail;
+        s_i2c_bus_owned = true;
+    }
 
     if (rail >= 0) {
         gpio_set_level(rail, rail_level(true));
@@ -580,6 +589,14 @@ void game_audio_set_playing(bool playing)
         --s_api_users;
         portEXIT_CRITICAL(&s_state_mux);
     }
+}
+
+bool game_audio_output_ready(void)
+{
+    portENTER_CRITICAL(&s_state_mux);
+    const bool ready = s_amp_active;
+    portEXIT_CRITICAL(&s_state_mux);
+    return ready;
 }
 
 void game_audio_set_volume(float db)

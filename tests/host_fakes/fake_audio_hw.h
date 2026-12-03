@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
@@ -11,4 +12,7 @@ extern unsigned fake_audio_queue_length, fake_audio_queued;
 extern float fake_audio_codec_db;
 extern size_t fake_audio_preloads[8];
 extern unsigned fake_audio_preload_count;
+/* Set before init to make i2c_master_get_bus_handle succeed, as when Arduino Wire owns the port. */
+extern bool fake_audio_bus_exists;
+extern unsigned fake_audio_bus_created, fake_audio_bus_deleted;
 void fake_audio_hw_reset(void);

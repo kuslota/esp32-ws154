@@ -19,9 +19,6 @@
   ],
   "build": {
     "srcDir": "components",
-    "srcFilter": [
-      "+<*>"
-    ],
     "includeDir": "components/ssd1681_fast/include",
     "flags": [
       "-Icomponents/epd_fast/include",
@@ -35,6 +32,7 @@
       "-Icomponents/game_audio/vendor/esp_codec_dev/interface",
       "-Icomponents/game_audio/vendor/esp_codec_dev/include",
       "-O3"
-    ]
+    ],
+    "extraScript": "tools/pio_extra.py"
   }
 }

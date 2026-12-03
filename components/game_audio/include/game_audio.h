@@ -35,6 +35,15 @@ typedef struct {
      .task_core = -1, .task_priority = 3, .task_stack = 4096,                                        \
      .queue_blocks = 4, .dma_desc_count = 6, .dma_frame_count = 256, .volume_db = -12.0f}
 
+/* ES8311 register writes that turn a playback-only codec into its low-power, line-out setup: the
+ * ADC path is powered down, which saves about 8 mA at unchanged loudness. A codec owner other than
+ * game_audio applies them in order after its own enable. */
+#define GAME_AUDIO_ES8311_PLAYBACK_REG_COUNT 6
+typedef struct {
+    uint8_t reg, value;
+} game_audio_es8311_reg_t;
+extern const game_audio_es8311_reg_t game_audio_es8311_playback_regs[GAME_AUDIO_ES8311_PLAYBACK_REG_COUNT];
+
 /* Optional, before game_audio_init; NULL restores the default. ESP_ERR_INVALID_STATE between
  * init and shutdown. */
 esp_err_t game_audio_configure(const game_audio_config_t *config);
@@ -46,6 +55,10 @@ esp_err_t game_audio_init(unsigned sample_rate);
 /* Disable output or pause playback. Both operations flush queued stale audio. */
 void game_audio_set_enabled(bool enabled);
 void game_audio_set_playing(bool playing);
+
+/* True once playback is powered up and unmuted. Blocks submitted before that are dropped, so a
+ * caller that must not lose its first block waits for this after game_audio_set_playing(true). */
+bool game_audio_output_ready(void);
 
 /* Codec DAC level in dB (0 is unity). Stored now, applied when playback next starts. */
 void game_audio_set_volume(float db);

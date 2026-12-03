@@ -23,8 +23,9 @@ void ws154_power_wait_released(gpio_num_t pin);
 /* Battery latch; panel supply, RST, DC, CS, SCK, MOSI; codec rail; amplifier enable. With
  * CONFIG_PM_SLP_DISABLE_GPIO light sleep would float them: power loss or a reset panel. */
 #define WS154_POWER_LIGHT_SLEEP_HOLDS                                                                       \
-    {WS154_BATTERY_LATCH, WS154_EPD_PWR, WS154_EPD_RST, WS154_EPD_DC, WS154_EPD_CS, WS154_EPD_CLK,          \
-     WS154_EPD_MOSI, WS154_CODEC_RAIL, WS154_AMP_ENABLE}
+    {(gpio_num_t)WS154_BATTERY_LATCH, (gpio_num_t)WS154_EPD_PWR, (gpio_num_t)WS154_EPD_RST,                 \
+     (gpio_num_t)WS154_EPD_DC, (gpio_num_t)WS154_EPD_CS, (gpio_num_t)WS154_EPD_CLK,                         \
+     (gpio_num_t)WS154_EPD_MOSI, (gpio_num_t)WS154_CODEC_RAIL, (gpio_num_t)WS154_AMP_ENABLE}
 
 typedef struct {
     const gpio_num_t *held; /* held in order through the sleep, released in reverse */

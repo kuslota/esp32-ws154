@@ -12,6 +12,8 @@ unsigned fake_audio_queue_length, fake_audio_queued;
 float fake_audio_codec_db;
 size_t fake_audio_preloads[8];
 unsigned fake_audio_preload_count;
+bool fake_audio_bus_exists;
+unsigned fake_audio_bus_created, fake_audio_bus_deleted;
 static int bus, device, channel;
 
 void fake_audio_hw_reset(void)
@@ -21,15 +23,25 @@ void fake_audio_hw_reset(void)
     fake_audio_std = (i2s_std_config_t){0};
     fake_audio_queue_length = fake_audio_queued = fake_audio_preload_count = 0;
     fake_audio_codec_db = 0;
+    fake_audio_bus_exists = false;
+    fake_audio_bus_created = fake_audio_bus_deleted = 0;
 }
 
 esp_err_t i2c_new_master_bus(const i2c_master_bus_config_t *config, i2c_master_bus_handle_t *out)
 {
     fake_audio_bus = *config;
+    ++fake_audio_bus_created;
     *out = (i2c_master_bus_handle_t)&bus;
     return ESP_OK;
 }
-esp_err_t i2c_del_master_bus(i2c_master_bus_handle_t b) { (void)b; return ESP_OK; }
+esp_err_t i2c_del_master_bus(i2c_master_bus_handle_t b) { (void)b; ++fake_audio_bus_deleted; return ESP_OK; }
+esp_err_t i2c_master_get_bus_handle(int port, i2c_master_bus_handle_t *out)
+{
+    (void)port;
+    if (!fake_audio_bus_exists) return ESP_ERR_INVALID_STATE;
+    *out = (i2c_master_bus_handle_t)&bus;
+    return ESP_OK;
+}
 esp_err_t i2c_master_bus_add_device(i2c_master_bus_handle_t b, const i2c_device_config_t *c, i2c_master_dev_handle_t *out)
 {
     (void)b; (void)c;

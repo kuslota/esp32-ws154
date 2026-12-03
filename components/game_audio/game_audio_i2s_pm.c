@@ -6,14 +6,15 @@
 #include "esp_idf_version.h"
 #include "i2s_private.h"
 
-#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 1, 0) || ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 2, 0)
-#error "i2s_private.h is not API: recheck pm_lock use in i2s_common.c and i2s_std.c, then widen this range"
+#if (ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 5, 1) || ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 6, 0)) && \
+    (ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 1, 0) || ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 2, 0))
+#error "i2s_private.h is not API: recheck pm_lock use in i2s_common.c and i2s_std.c, then widen these ranges"
 #endif
 #if !SOC_I2S_HW_VERSION_2
 #error "I2S HW v1 clocks DMA and I2S from different domains; IDF keeps APB fixed there"
 #endif
 
-/* IDF 6.1 holds APB_FREQ_MAX for every I2S clock except APLL, which the S3 lacks. A crystal-clocked
+/* IDF 5.5.1 and 6.1 hold APB_FREQ_MAX for every I2S clock except APLL, which the S3 lacks. A crystal-clocked
  * channel is just as independent of the CPU clock, so it gets the lock type IDF uses for APLL. */
 esp_err_t game_audio_i2s_allow_dfs(i2s_chan_handle_t channel)
 {

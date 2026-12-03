@@ -31,6 +31,14 @@ typedef struct {
 UBaseType_t uxTaskGetNumberOfTasks(void);
 UBaseType_t uxTaskGetSystemState(TaskStatus_t *array, UBaseType_t size, uint32_t *total_runtime);
 BaseType_t xTaskGetCoreID(TaskHandle_t task);
+static inline BaseType_t xTaskCreatePinnedToCoreWithCaps(TaskFunction_t function, const char *name, uint32_t stack,
+                                                          void *argument, UBaseType_t priority, TaskHandle_t *handle,
+                                                          BaseType_t core, UBaseType_t caps)
+{
+    (void)caps;
+    return xTaskCreatePinnedToCore(function, name, stack, argument, priority, handle, core);
+}
+static inline void vTaskDeleteWithCaps(TaskHandle_t task) { vTaskDelete(task); }
 #ifdef __cplusplus
 }
 #endif

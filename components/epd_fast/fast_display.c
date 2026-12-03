@@ -108,6 +108,8 @@ void fast_display_set_gray_game(const uint8_t *packed) {
     fast_display_set_gray_game_view(packed, GAME_VIEW_CLASSIC);
 }
 void fast_display_set_gray_game_view(const uint8_t *packed, game_view_t view) {
+    view = game_view_or_classic(view);
+    if (!game_view_fits(view)) packed = NULL;
     gray_game = packed;
     gray_view = view;
     if (gray_plan) gray_plan->view = view;

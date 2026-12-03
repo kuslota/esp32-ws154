@@ -29,7 +29,8 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
 unsigned fast_display_pending(ssd1681_handle_t d) { return d == live ? pending : 0; }
 unsigned fast_display_gray_last_scans(void) { return gray_scans; }
 unsigned fast_display_standard_last_scans(void) { return 1; }
-void fast_display_set_gray_game(const uint8_t *packed) { gray_game = packed; }
+static game_view_t gray_view;
+void fast_display_set_gray_game_view(const uint8_t *packed, game_view_t view) { gray_game = packed; gray_view = view; }
 void fast_display_wait_slot(ssd1681_handle_t d, int64_t deadline) { (void)d; (void)deadline; }
 
 static epd_present_mode_t current = {.mode = DISPLAY_DITHERED, .dither_black = 8, .dither_white = 8};
@@ -134,6 +135,18 @@ static void clean(void)
     assert(epd_present(&p, true) && fulls == 2 && updates == before + 1);
 }
 
+static void gray_view_reaches_display(void)
+{
+    static const uint8_t image[GAME_VIEW_IMAGE_MAX_BYTES];
+    epd_present_t p = fresh();
+    epd_present_set_gray_view(&p, image, (game_view_t){0, 0, 200, 200});
+    assert(epd_present(&p, true) && gray_game == image && gray_view.width == 200 && gray_view.height == 200);
+    epd_present_set_gray_source(&p, image);
+    assert(epd_present(&p, true) && game_view_equal(gray_view, GAME_VIEW_CLASSIC));
+    epd_present_set_gray_view(&p, NULL, (game_view_t){0});
+    assert(epd_present(&p, true) && !gray_game);
+}
+
 static void failure(void)
 {
     epd_present_t p = fresh();
@@ -151,6 +164,7 @@ int main(void)
     analog_off();
     handover();
     clean();
+    gray_view_reaches_display();
     failure();
     return 0;
 }

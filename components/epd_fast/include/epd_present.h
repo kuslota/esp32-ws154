@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "display_mode.h"
 #include "esp_err.h"
+#include "game_view.h"
 #include "ssd1681_fast.h"
 
 #ifdef __cplusplus
@@ -36,6 +37,7 @@ typedef struct {
     unsigned updates, settling;
     int64_t last_drive;
     const uint8_t *gray_source;
+    game_view_t gray_view;
 } epd_present_t;
 
 /* Full refresh of config.frame into the current mode on any handle, including a game's. */
@@ -62,6 +64,9 @@ esp_err_t epd_present_clean(epd_present_t *p);
 
 /* Borrowed, not copied: the image must stay valid until cleared with NULL or a take. */
 void epd_present_set_gray_source(epd_present_t *p, const uint8_t *packed);
+/* The same for an image laid out as `view` (see fast_display_set_gray_game_view), for example
+ * gray areas of a menu frame in grayscale mode. */
+void epd_present_set_gray_view(epd_present_t *p, const uint8_t *packed, game_view_t view);
 bool epd_present_lifetime_reached(const epd_present_t *p);
 unsigned epd_present_updates(const epd_present_t *p);
 unsigned epd_present_pending(const epd_present_t *p);

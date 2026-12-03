@@ -29,7 +29,8 @@ bool epd_present_lifetime_reached(const epd_present_t *p)
 unsigned epd_present_updates(const epd_present_t *p) { return p->updates; }
 unsigned epd_present_pending(const epd_present_t *p) { return fast_display_pending(p->display); }
 void epd_present_wait_slot(const epd_present_t *p, int64_t image_deadline) { fast_display_wait_slot(p->display, image_deadline); }
-void epd_present_set_gray_source(epd_present_t *p, const uint8_t *packed) { p->gray_source = packed; }
+void epd_present_set_gray_source(epd_present_t *p, const uint8_t *packed) { epd_present_set_gray_view(p, packed, GAME_VIEW_CLASSIC); }
+void epd_present_set_gray_view(epd_present_t *p, const uint8_t *packed, game_view_t view) { p->gray_source = packed; p->gray_view = view; }
 
 bool epd_present_close(epd_present_t *p)
 {
@@ -51,12 +52,13 @@ bool epd_present_take(epd_present_t *p, ssd1681_handle_t display, unsigned updat
     p->settling = fast_display_pending(display);
     p->last_drive = esp_timer_get_time();
     p->gray_source = NULL;
+    p->gray_view = GAME_VIEW_CLASSIC;
     return true;
 }
 
 bool epd_present(epd_present_t *p, bool changed)
 {
-    fast_display_set_gray_game(p->gray_source);
+    fast_display_set_gray_game_view(p->gray_source, p->gray_view);
     const epd_present_mode_t config = p->config.mode();
     int64_t started = esp_timer_get_time();
     esp_err_t error = ESP_OK;

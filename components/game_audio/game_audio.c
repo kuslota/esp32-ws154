@@ -7,6 +7,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -481,7 +482,7 @@ static void audio_worker(void *arg)
     portEXIT_CRITICAL(&s_state_mux);
     /* After signaling, this task only self-deletes and touches no shared state. */
     xSemaphoreGive(s_worker_done);
-    vTaskDelete(NULL);
+    vTaskDeleteWithCaps(NULL);
 }
 
 esp_err_t game_audio_configure(const game_audio_config_t *config)
@@ -497,6 +498,11 @@ esp_err_t game_audio_configure(const game_audio_config_t *config)
     return ESP_OK;
 }
 
+/* The worker's stack and the sample queue go to PSRAM when there is one: internal RAM is for the I2S
+ * DMA buffers and, on a game, a Bluetooth gamepad. A task with its stack there must not write flash. */
+static const uint32_t s_external_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+static const uint32_t s_internal_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+
 esp_err_t game_audio_init(unsigned sample_rate)
 {
     if (s_task || s_queue) return ESP_ERR_INVALID_STATE;
@@ -511,12 +517,13 @@ esp_err_t game_audio_init(unsigned sample_rate)
     s_api_users = 0;
     s_window_submitted_blocks = s_window_written_blocks = s_window_dropped_blocks = 0;
     s_window_submitted_nonzero = s_window_written_nonzero = s_window_dropped_nonzero = 0;
-    s_queue = xQueueCreate(s_config.queue_blocks, sizeof(audio_block_t));
+    s_queue = xQueueCreateWithCaps(s_config.queue_blocks, sizeof(audio_block_t), s_external_caps);
+    if (!s_queue) s_queue = xQueueCreateWithCaps(s_config.queue_blocks, sizeof(audio_block_t), s_internal_caps);
     if (!s_queue) return ESP_ERR_NO_MEM;
     s_worker_done = xSemaphoreCreateBinary();
     s_lifecycle_lock = xSemaphoreCreateMutex();
     if (!s_worker_done || !s_lifecycle_lock) {
-        vQueueDelete(s_queue);
+        vQueueDeleteWithCaps(s_queue);
         s_queue = NULL;
         if (s_worker_done) vSemaphoreDelete(s_worker_done);
         s_worker_done = NULL;
@@ -528,10 +535,15 @@ esp_err_t game_audio_init(unsigned sample_rate)
     bool hw_ok = codec_init(sample_rate);
     s_available = hw_ok;
     if (hw_ok) audio_release();
-    if (xTaskCreatePinnedToCore(audio_worker, "game_audio", s_config.task_stack, NULL, s_config.task_priority,
-                                &s_task, s_config.task_core < 0 ? tskNO_AFFINITY : s_config.task_core) != pdPASS) {
+    const BaseType_t core = s_config.task_core < 0 ? tskNO_AFFINITY : s_config.task_core;
+    BaseType_t created = xTaskCreatePinnedToCoreWithCaps(audio_worker, "game_audio", s_config.task_stack, NULL,
+                                                         s_config.task_priority, &s_task, core, s_external_caps);
+    if (created != pdPASS)
+        created = xTaskCreatePinnedToCoreWithCaps(audio_worker, "game_audio", s_config.task_stack, NULL,
+                                                  s_config.task_priority, &s_task, core, s_internal_caps);
+    if (created != pdPASS) {
         audio_release();
-        vQueueDelete(s_queue);
+        vQueueDeleteWithCaps(s_queue);
         s_queue = NULL;
         vSemaphoreDelete(s_worker_done);
         s_worker_done = NULL;
@@ -676,7 +688,7 @@ void game_audio_shutdown(void)
     }
     audio_release();
     if (s_queue) {
-        vQueueDelete(s_queue);
+        vQueueDeleteWithCaps(s_queue);
         s_queue = NULL;
     }
     s_task = NULL;

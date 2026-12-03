@@ -14,9 +14,15 @@ typedef struct { uint8_t x, y, width, height; } game_view_t;
 #define GAME_VIEW_FILL ((game_view_t){0, 10, 200, 180})
 #define GAME_VIEW_PACKED_ROW 40
 #define GAME_VIEW_MAX_BYTES (200 * 180 / 4)
+/* The largest packed image the grayscale planner takes: the whole panel. */
+#define GAME_VIEW_IMAGE_MAX_BYTES (200 * 200 / 4)
 
 /* A zeroed view means the classic 160x144 viewport. */
 static inline game_view_t game_view_or_classic(game_view_t v) { return v.width ? v : GAME_VIEW_CLASSIC; }
+static inline bool game_view_fits(game_view_t v)
+{
+    return v.width && v.height && v.x % 4 == 0 && v.width % 4 == 0 && v.x + v.width <= 200 && v.y + v.height <= 200;
+}
 static inline bool game_view_equal(game_view_t a, game_view_t b)
 {
     return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;

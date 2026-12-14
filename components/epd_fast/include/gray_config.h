@@ -6,8 +6,8 @@
 typedef struct {
     uint8_t version, dose[4][4], retarget_gain, scan_policy;
 } gray_config_t;
-#define GRAY_CONFIG_DEFAULT {1, {{0,2,4,7},{4,0,1,6},{4,1,0,5},{7,3,2,0}}, 2, 0}
-#define GRAY_HOLDS_DEFAULT 0xc667u
+#define GRAY_CONFIG_DEFAULT {1, {{0,2,4,7},{4,0,2,6},{4,3,0,5},{7,6,3,0}}, 2, 0}
+#define GRAY_HOLDS_DEFAULT 0xe667u
 #define GRAY_STRENGTH_DEFAULT 0u
 #define GRAY_IMMEDIATE_DEFAULT 1u
 #define GRAY_DOSE_MAX 12u

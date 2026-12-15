@@ -48,5 +48,5 @@ int main(void)
 }
 '''
 
-run(CODE, modules=['gray_plan.c', 'gray_plan_parallel.c', 'drive_counters.c'], fakes=['host_panel.c'])
+run(CODE, modules=['gray_doses.c', 'gray_plan.c', 'gray_plan_parallel.c', 'drive_counters.c'], fakes=['host_panel.c'])
 print('PASS: dithered internal-first/PSRAM fallback, exact seeded state, complete failure and recovery')

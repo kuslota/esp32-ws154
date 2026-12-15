@@ -266,4 +266,4 @@ int main(void){
 }
 '''
 
-run(CODE, modules=['gray_plan.c', 'gray_plan_parallel.c', 'drive_counters.c'], fakes=['host_panel.c'])
+run(CODE, modules=['gray_doses.c', 'gray_plan.c', 'gray_plan_parallel.c', 'drive_counters.c'], fakes=['host_panel.c'])

@@ -10,7 +10,7 @@ latch). Written for InkBoy, usable on its own.
 | Component | Public headers | Purpose |
 | --- | --- | --- |
 | `ssd1681_fast` | `ssd1681_fast.h`, `ssd1681_gray_waveform.h` | Panel driver: SPI transport, fixed waveforms, whitelisted command set. |
-| `epd_fast` | `fast_display.h`, `epd_present.h`, `game_view.h`, `gray_plan.h`, `gray_plan_parallel.h`, `gray_config.h`, `gray_adaptive.h`, `gray_profile.h`, `gray_default_profile.h`, `display_mode.h`, `drive_counters.h` | Display task and scheduler with three modes (fast dithered, fast grayscale, and the panel's stock partial refresh with a periodic cleaning full refresh), grayscale planner (serial and two-core), game viewports, panel presenter. |
+| `epd_fast` | `fast_display.h`, `epd_present.h`, `game_view.h`, `gray_plan.h`, `gray_plan_parallel.h`, `gray_config.h`, `gray_adaptive.h`, `gray_profile.h`, `gray_default_profile.h`, `gray_recovery.h`, `display_mode.h`, `drive_counters.h` | Display task and scheduler with three modes (fast dithered, fast grayscale, and the panel's stock partial refresh with a periodic cleaning full refresh), grayscale planner (serial and two-core), gray recovery for games, game viewports, panel presenter. |
 | `ws154_pins` | `ws154_pins.h` | Named GPIOs: panel, buttons, battery latch, codec rail, I2S, I2C, USB, SD. |
 | `game_audio` | `game_audio.h` | Mono signed 16-bit output through the ES8311 at 31.25 kHz clocked from the crystal. Bundles esp_codec_dev 1.3.4 (Apache-2.0). |
 | `ws154_power` | `ws154_power.h`, `usb_detect.h` | Battery latch, ext0 wake and deep-sleep holds, `ws154_idle_wait` light-sleep sequencing, USB D+ plug detection. |
@@ -18,6 +18,27 @@ latch). Written for InkBoy, usable on its own.
 `epd_fast` requires `ssd1681_fast`; `game_audio` and `ws154_power` require `ws154_pins`. `ssd1681_fast` needs only
 ESP-IDF. A NULL driver config uses the Waveshare board wiring (power 6, busy 8, rst 9, dc 10, cs 11, clk 12,
 mosi 13, SPI2); pass an `ssd1681_config_t` for any other board.
+
+### Gray recovery
+
+Grays left behind by movement keep a trace of what was there before. `gray_recovery.h` takes them to black and back,
+tile by tile, once that part of a 160x144 game stops moving. Two tunings are built in: `gray_recovery_balanced()` and
+the stronger `gray_recovery_quality()`.
+
+```c
+gray_recovery_t *recovery = gray_recovery_create(packed, gray_recovery_balanced(), false);
+if (recovery) {
+    const gray_profile_t profile = gray_recovery_profile(*gray_default_profile());
+    fast_display_set_gray_immediate(profile.immediate);
+    fast_display_set_gray_holds(gray_profile_holds(&profile));
+}
+/* every image slot, also when the game drew nothing new: */
+memcpy(packed, newest_frame, GRAY_RECOVERY_BYTES);
+if (recovery) gray_recovery_frame(recovery, packed);
+/* then fast_display_set_gray_game(packed) and fast_display_update() as usual */
+```
+
+It needs about 135 KB, taken from PSRAM. `gray_recovery_create` returns NULL without it, and the game plays on as before.
 
 ## Use from ESP-IDF (5.5 or newer, built against 6.1)
 

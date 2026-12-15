@@ -1,4 +1,5 @@
 #pragma once
+#include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -12,7 +13,7 @@ typedef struct {
     uint8_t reverse_percent[GRAY_ROUTES];
 } gray_adaptive_t;
 #define GRAY_ADAPTIVE_DEFAULT {3,0,{-1,0,0,0,0,0},{150,0,0,0,0,0}}
-_Static_assert(sizeof(gray_adaptive_t)==14,"Stable v3 adaptive settings layout");
+static_assert(sizeof(gray_adaptive_t)==14,"Stable v3 adaptive settings layout");
 static inline bool gray_adaptive_valid(const gray_adaptive_t *c) {
     if (!c || c->history_mode>3 || c->weak_wl>2) return false;
     for(unsigned i=0;i<GRAY_ROUTES;++i) {

@@ -28,7 +28,7 @@ esp_err_t ssd1681_create(const ssd1681_config_t *config, ssd1681_handle_t *out)
 
 esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t d)
 {
-    assert(d && !P.powered && !P.updates);
+    assert(d);
     P.continuous_play = true;
     ++P.continuous_enables;
     return ESP_OK;
@@ -65,6 +65,14 @@ esp_err_t ssd1681_vendor_full(ssd1681_handle_t d, const uint8_t *frame, size_t l
     return ESP_OK;
 }
 
+esp_err_t ssd1681_vendor_adopt(ssd1681_handle_t d, const uint8_t *frame, size_t length)
+{
+    assert(d && P.powered && !P.updates && frame && length == SSD1681_FRAME_BYTES);
+    if (memcmp(P.physical, frame, length)) return HOST_PANEL_ERROR;
+    ++P.adopts;
+    return ESP_OK;
+}
+
 esp_err_t ssd1681_vendor_enable_mixed(ssd1681_handle_t d)
 {
     assert(d && !P.analog && !P.prepared);
@@ -76,7 +84,7 @@ esp_err_t ssd1681_vendor_enable_mixed(ssd1681_handle_t d)
 esp_err_t ssd1681_vendor_partial(ssd1681_handle_t d, const uint8_t *frame,
                                size_t length, ssd1681_timing_t *timing)
 {
-    assert(d && frame && length == SSD1681_FRAME_BYTES && !P.explicit_masks && P.fulls);
+    assert(d && frame && length == SSD1681_FRAME_BYTES && !P.explicit_masks && (P.fulls || P.adopts));
     if (P.scan_fails) return HOST_PANEL_ERROR;
     ++P.updates; ++P.stock_partials;
     memcpy(P.physical, frame, length);

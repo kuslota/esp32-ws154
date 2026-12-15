@@ -207,8 +207,7 @@ static void increment_saturated(unsigned *counter)
 esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t d)
 {
     if (!d) return ESP_ERR_INVALID_ARG;
-    if (d->powered || d->fault || d->updates || d->since_clean)
-        return ESP_ERR_INVALID_STATE;
+    if (d->fault) return ESP_ERR_INVALID_STATE;
     d->continuous_play = true;
     return ESP_OK;
 }
@@ -520,6 +519,22 @@ esp_err_t ssd1681_vendor_full(ssd1681_handle_t d, const uint8_t *frame,
     heap_caps_free(d->gray_wave_planes);d->gray_wave_planes=NULL;
     d->vendor_skip_hold_frame = false;
     return vendor_result(d, vendor_full_run(d, frame, timing), false);
+}
+
+esp_err_t ssd1681_vendor_adopt(ssd1681_handle_t d, const uint8_t *frame, size_t length)
+{
+    if (!d || !frame || length != SSD1681_FRAME_BYTES) return ESP_ERR_INVALID_ARG;
+    if (!d->powered || d->fault || d->vendor_profile || d->full_done || d->analog_on || d->updates)
+        return ESP_ERR_INVALID_STATE;
+    d->vendor_profile = true;
+    ram_forget(d);
+    const uint8_t output[] = {199, 0, 1};
+    esp_err_t error = reg_write(d, CMD_DRIVER_OUTPUT, output, sizeof(output));
+    if (!error) error = reg_byte(d, CMD_ENTRY, 0x01);
+    int64_t upload;
+    if (!error) error = ssd1681_write_frame(d, frame, length, false, &upload);
+    if (!error) error = ssd1681_write_frame(d, frame, length, true, &upload);
+    return vendor_result(d, error, false);
 }
 
 esp_err_t ssd1681_vendor_partial(ssd1681_handle_t d, const uint8_t *frame,

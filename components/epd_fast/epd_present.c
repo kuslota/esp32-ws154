@@ -26,6 +26,11 @@ bool epd_present_lifetime_reached(const epd_present_t *p)
     return p->updates >= EPD_PRESENT_MAX_UPDATES;
 }
 
+void epd_present_extend(epd_present_t *p)
+{
+    if (p->display && ssd1681_enable_continuous_play(p->display) == ESP_OK) p->updates = 0;
+}
+
 unsigned epd_present_updates(const epd_present_t *p) { return p->updates; }
 unsigned epd_present_pending(const epd_present_t *p) { return fast_display_pending(p->display); }
 void epd_present_wait_slot(const epd_present_t *p, int64_t image_deadline) { fast_display_wait_slot(p->display, image_deadline); }
@@ -54,6 +59,25 @@ bool epd_present_take(epd_present_t *p, ssd1681_handle_t display, unsigned updat
     p->gray_source = NULL;
     p->gray_view = GAME_VIEW_CLASSIC;
     return true;
+}
+
+esp_err_t epd_present_adopt(epd_present_t *p, const uint8_t *frame)
+{
+    if (p->display) return ESP_ERR_INVALID_STATE;
+    const epd_present_mode_t config = p->config.mode();
+    esp_err_t error = ssd1681_create(NULL, &p->display);
+    if (!error) error = ssd1681_power_on(p->display);
+    if (!error && config.mode == DISPLAY_DITHERED)
+        error = fast_display_set_dither_pulses(config.dither_black, config.dither_white);
+    if (!error) error = fast_display_adopt(p->display, frame, config.mode);
+    if (error) {
+        epd_present_close(p);
+        return error;
+    }
+    p->mode = config.mode;
+    p->dither_black = config.dither_black;
+    p->dither_white = config.dither_white;
+    return ESP_OK;
 }
 
 bool epd_present(epd_present_t *p, bool changed)

@@ -17,6 +17,7 @@ static ssd1681_handle_t live;
 
 esp_err_t ssd1681_create(const ssd1681_config_t *config, ssd1681_handle_t *d)
 { assert(!config && !live); ++creates; *d = live = (ssd1681_handle_t)(uintptr_t)(0x100 + creates); return ESP_OK; }
+esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t d) { assert(d == live); return ESP_OK; }
 esp_err_t ssd1681_power_on(ssd1681_handle_t d) { assert(d == live); ++powers; return ESP_OK; }
 esp_err_t ssd1681_destroy(ssd1681_handle_t d) { if (d) { assert(d == live); ++destroys; live = NULL; } return ESP_OK; }
 esp_err_t ssd1681_analog_power(ssd1681_handle_t d, bool on, ssd1681_timing_t *t)
@@ -24,6 +25,8 @@ esp_err_t ssd1681_analog_power(ssd1681_handle_t d, bool on, ssd1681_timing_t *t)
 esp_err_t fast_display_set_dither_pulses(unsigned black, unsigned white) { (void)black; (void)white; return ESP_OK; }
 esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode)
 { (void)frame; assert(d == live); ++fulls; full_mode = mode; return ESP_OK; }
+esp_err_t fast_display_adopt(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode)
+{ (void)frame; (void)mode; assert(d == live); return ESP_OK; }
 esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
 { (void)frame; assert(d == live); ++updates; return update_error; }
 unsigned fast_display_pending(ssd1681_handle_t d) { return d == live ? pending : 0; }
@@ -59,6 +62,16 @@ static void renewal(void)
     assert(epd_present_lifetime_reached(&p));
     assert(epd_present(&p, true));
     assert(destroys == 1 && creates == 2 && powers == 2 && fulls == 2 && epd_present_updates(&p) == 1);
+
+    p = fresh();
+    epd_present_extend(&p);
+    for (unsigned i = 0; i < 3 * EPD_PRESENT_MAX_UPDATES; ++i) {
+        epd_present_extend(&p);
+        assert(epd_present(&p, true));
+    }
+    assert(creates == 1 && fulls == 1 && epd_present_updates(&p) == 1);
+    while (!epd_present_lifetime_reached(&p)) assert(epd_present(&p, true));
+    assert(fulls == 1 && epd_present(&p, true) && creates == 2 && fulls == 2);
 
     p = fresh();
     current.mode = DISPLAY_GRAYSCALE; gray_scans = 2;

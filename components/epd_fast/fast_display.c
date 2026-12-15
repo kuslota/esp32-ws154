@@ -122,7 +122,7 @@ esp_err_t fast_display_set_gray_config(const gray_config_t *config)
     return ESP_OK;
 }
 
-static uint8_t previous[SSD1681_FRAME_BYTES];
+static _Alignas(4) uint8_t previous[SSD1681_FRAME_BYTES];
 static uint8_t black[SSD1681_FRAME_BYTES] __attribute__((aligned(4)));
 static uint8_t white[SSD1681_FRAME_BYTES] __attribute__((aligned(4)));
 static ssd1681_handle_t owner;
@@ -174,17 +174,19 @@ void fast_display_wait_slot(ssd1681_handle_t d, int64_t image_deadline)
     }
 }
 
-esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode)
+static esp_err_t start_reference(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode, bool adopt)
 {
     if (!d || !frame || mode >= DISPLAY_MODE_COUNT) return ESP_ERR_INVALID_ARG;
     owner = NULL; prepared = false;
     standard_last_scans = 0;
+    if (adopt) memcpy(previous, frame, sizeof(previous));
     if (mode == DISPLAY_STANDARD) {
         hold_end_pending = false;
         ssd1681_timing_t timing;
-        esp_err_t error = ssd1681_vendor_full(d, frame, SSD1681_FRAME_BYTES, &timing);
+        esp_err_t error = adopt ? ssd1681_vendor_adopt(d, previous, sizeof(previous)) :
+                                  ssd1681_vendor_full(d, frame, sizeof(previous), &timing);
         if (error) return error;
-        memcpy(previous, frame, sizeof(previous));
+        if (!adopt) memcpy(previous, frame, sizeof(previous));
         owner = d; selected = mode; updates = 0; last_start = 0;
         return ESP_OK;
     }
@@ -239,7 +241,8 @@ esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mo
         memset(gray_costs, 0, sizeof(gray_costs)); gray_cost_next = 0;
     }
     ssd1681_timing_t timing;
-    esp_err_t error = ssd1681_vendor_full(d, frame, SSD1681_FRAME_BYTES, &timing);
+    esp_err_t error = adopt ? ssd1681_vendor_adopt(d, previous, sizeof(previous)) :
+                              ssd1681_vendor_full(d, frame, sizeof(previous), &timing);
     if (!error) error = ssd1681_vendor_enable_mixed(d);
     if (!error) error = ssd1681_vendor_set_mixed_frames(d, 1);
     if (!error) error = ssd1681_vendor_set_fast_transport(d, true);
@@ -254,14 +257,24 @@ esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mo
         gray_plan->view = gray_view;
         gray_attach_policy();
         gray_plan_parallel_seed(gray_plan, frame);
-        gray_plan_parallel_target(gray_plan, frame, gray_game);
+        if (!adopt) gray_plan_parallel_target(gray_plan, frame, gray_game);
     }
     if (error) return error;
     if (!gray) drive_counters_seed(drive_counters, frame);
-    memcpy(previous, frame, sizeof(previous));
+    if (!adopt) memcpy(previous, frame, sizeof(previous));
     owner = d; selected = mode; updates = 0; last_start = 0;
-    ESP_LOGI("fast_display", "PLAYER_DISPLAY_FULL,mode,%u,busy_us,%" PRId64, mode, timing.busy_us);
+    if (!adopt) ESP_LOGI("fast_display", "PLAYER_DISPLAY_FULL,mode,%u,busy_us,%" PRId64, mode, timing.busy_us);
     return ESP_OK;
+}
+
+esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode)
+{
+    return start_reference(d, frame, mode, false);
+}
+
+esp_err_t fast_display_adopt(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode)
+{
+    return start_reference(d, frame, mode, true);
 }
 
 esp_err_t fast_display_finish(ssd1681_handle_t d, const uint8_t *frame)

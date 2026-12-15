@@ -216,6 +216,30 @@ static uint32_t upload(const uint8_t *b, const uint8_t *w)
     return t.upload_bytes;
 }
 
+static void adopt_retained_frame(void)
+{
+    host_fakes_reset();
+    host_ssd1681_reset(false);
+    host_semaphore_wait_hook = busy_pulse;
+    assert(!ssd1681_create(NULL, &panel));
+    assert(!ssd1681_power_on(panel));
+    ssd1681_timing_t timing;
+    assert(ssd1681_vendor_partial(panel, frame, sizeof frame, &timing) == ESP_ERR_INVALID_STATE);
+    seed = 7;
+    for (unsigned i = 0; i < sizeof frame; ++i) frame[i] = (uint8_t)rnd();
+    const unsigned activations = host_ssd1681.activations;
+    const uint64_t bytes = host_ssd1681.ram_bytes;
+    assert(!ssd1681_vendor_adopt(panel, frame, sizeof frame));
+    assert(host_ssd1681.activations == activations && host_ssd1681.ram_bytes - bytes == 10000);
+    for (unsigned plane = 0; plane < 2; ++plane)
+        for (unsigned row = 0; row < ROWS; ++row)
+            assert(!memcmp(host_ssd1681.ram[plane][ROWS - 1 - row], frame + row * RB, RB));
+    assert(!ssd1681_vendor_partial(panel, white, sizeof white, &timing));
+    check_ram(frame, white);
+    assert(ssd1681_vendor_adopt(panel, frame, sizeof frame) == ESP_ERR_INVALID_STATE);
+    assert(!ssd1681_destroy(panel));
+}
+
 /* Exact byte counts for the cases the windowing is meant to win. */
 static void directed(void)
 {
@@ -248,6 +272,7 @@ static void directed(void)
 
 int main(void)
 {
+    adopt_retained_frame();
     directed();
     for (unsigned variant = 0; variant < 4; ++variant) exercise(variant & 1, variant & 2, 0x1234567u + variant);
     printf("scans %llu, windowed %llu, full %llu, mean bytes %.0f\n", (unsigned long long)scans,

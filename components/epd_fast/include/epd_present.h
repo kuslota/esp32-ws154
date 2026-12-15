@@ -42,6 +42,7 @@ typedef struct {
 
 /* Full refresh of config.frame into the current mode on any handle, including a game's. */
 esp_err_t epd_present_full_refresh(epd_present_t *p, ssd1681_handle_t d);
+esp_err_t epd_present_adopt(epd_present_t *p, const uint8_t *frame);
 /* Physical activations of the last fast update in the current mode. */
 unsigned epd_present_partial_activations(const epd_present_t *p);
 

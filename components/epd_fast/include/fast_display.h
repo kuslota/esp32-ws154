@@ -60,6 +60,7 @@ unsigned fast_display_pending(ssd1681_handle_t d);
 
 /* One task/display owner shared by menus and gameplay. */
 esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode);
+esp_err_t fast_display_adopt(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode);
 /* Final cleaning only: invalidate the fast context without preparing more scans. */
 esp_err_t fast_display_finish(ssd1681_handle_t d, const uint8_t *frame);
 esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame);

@@ -51,6 +51,8 @@ esp_err_t ssd1681_destroy(ssd1681_handle_t dev);
  * caller-supplied LUT. Partial scans need a completed full; errors latch a fault and cut panel power. */
 esp_err_t ssd1681_vendor_full(ssd1681_handle_t dev, const uint8_t *frame,
                             size_t length, ssd1681_timing_t *timing);
+/* Only for a known, completed full image still visible on a freshly powered panel. */
+esp_err_t ssd1681_vendor_adopt(ssd1681_handle_t dev, const uint8_t *frame, size_t length);
 /* Stock old/new RAM ping-pong, unmodified partial waveform, 0xCF power-down.
  * Requires a completed stock full and rejects explicit-mask sessions. */
 esp_err_t ssd1681_vendor_partial(ssd1681_handle_t dev, const uint8_t *frame,

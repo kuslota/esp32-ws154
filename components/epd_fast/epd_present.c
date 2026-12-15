@@ -56,6 +56,25 @@ bool epd_present_take(epd_present_t *p, ssd1681_handle_t display, unsigned updat
     return true;
 }
 
+esp_err_t epd_present_adopt(epd_present_t *p, const uint8_t *frame)
+{
+    if (p->display) return ESP_ERR_INVALID_STATE;
+    const epd_present_mode_t config = p->config.mode();
+    esp_err_t error = ssd1681_create(NULL, &p->display);
+    if (!error) error = ssd1681_power_on(p->display);
+    if (!error && config.mode == DISPLAY_DITHERED)
+        error = fast_display_set_dither_pulses(config.dither_black, config.dither_white);
+    if (!error) error = fast_display_adopt(p->display, frame, config.mode);
+    if (error) {
+        epd_present_close(p);
+        return error;
+    }
+    p->mode = config.mode;
+    p->dither_black = config.dither_black;
+    p->dither_white = config.dither_white;
+    return ESP_OK;
+}
+
 bool epd_present(epd_present_t *p, bool changed)
 {
     fast_display_set_gray_game_view(p->gray_source, p->gray_view);

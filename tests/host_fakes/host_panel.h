@@ -15,7 +15,7 @@ typedef struct {
     bool powered, analog, prepared, explicit_masks, fast_transport, continuous_play;
     unsigned frame_rate, strength, wave_mode, mixed_frames;
     unsigned continuous_enables, updates, fulls, scans, resumes, analog_offs, destroys, strength_changes, special_pixels;
-    unsigned stock_partials;
+    unsigned stock_partials, adopts;
     uint8_t physical[SSD1681_FRAME_BYTES];
     int64_t last_scan_start;
     int64_t scan_start[HOST_PANEL_SCANS], scan_end[HOST_PANEL_SCANS];

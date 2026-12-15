@@ -1,5 +1,6 @@
 #include "fast_display.h"
 #include "drive_counters.h"
+#include "gray_doses.h"
 #include "gray_plan.h"
 #include "gray_plan_parallel.h"
 #include "esp_heap_caps.h"
@@ -114,6 +115,8 @@ void fast_display_set_gray_game_view(const uint8_t *packed, game_view_t view) {
     gray_view = view;
     if (gray_plan) gray_plan->view = view;
 }
+static gray_doses_t gray_doses;
+void fast_display_set_gray_doses(gray_doses_t doses) { gray_doses = doses; }
 esp_err_t fast_display_set_gray_config(const gray_config_t *config)
 {
     if (!gray_config_valid(config)) return ESP_ERR_INVALID_ARG;
@@ -319,6 +322,9 @@ static esp_err_t gray_update(ssd1681_handle_t d, const uint8_t *frame)
         gray_plan_parallel_prepare_pair(gray_plan, frame, gray_game, black, white,
                                  gray_follow_black, gray_follow_white, holds) :
         gray_plan_parallel_prepare(gray_plan, frame, gray_game, black, white);
+    if (immediate && gray_game)
+        gray_doses_apply(gray_plan, &gray_doses, &(gray_scans_t){black, white, gray_follow_black, gray_follow_white});
+    gray_doses = (gray_doses_t){0};
     if (!gray_plan->pending && !hold_end_pending) return ESP_OK;
     unsigned follow_driven=0;
     if (immediate && driven) {

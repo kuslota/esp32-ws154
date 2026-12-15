@@ -14,6 +14,8 @@ INCLUDES = [FAKES, COMPONENTS / 'ssd1681_fast', COMPONENTS / 'ssd1681_fast/inclu
             COMPONENTS / 'ws154_power/include']
 LIBRARY_FAKES = ['host_gpio.c', 'host_heap.c', 'host_log.c', 'host_nvs.c', 'host_reset.c', 'host_rtos.c', 'host_spi.c',
                  'host_ssd1681.c', 'fake_usb_detect.c']
+# The display path behind a test that #includes gray_recovery.c.
+DISPLAY_MODULES = ['drive_counters.c', 'fast_display.c', 'game_view.c', 'gray_doses.c', 'gray_plan.c', 'gray_plan_parallel.c']
 
 
 def module_path(name):

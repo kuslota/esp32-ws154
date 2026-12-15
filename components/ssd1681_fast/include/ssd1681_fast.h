@@ -37,7 +37,7 @@ typedef struct {
 /* Single task owns this synchronous driver. No public raw-command interface. NULL config = the
  * Waveshare ESP32-S3-ePaper-1.54 V2 board, SPI2 at SSD1681_SPI_HZ. */
 esp_err_t ssd1681_create(const ssd1681_config_t *config, ssd1681_handle_t *out);
-/* Set before power-on for sustained gameplay; otherwise the driver enforces SSD1681_MAX_UPDATES. */
+/* For sustained motion (gameplay, animations); otherwise the driver enforces SSD1681_MAX_UPDATES. */
 esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t dev);
 esp_err_t ssd1681_power_on(ssd1681_handle_t dev);
 esp_err_t ssd1681_write_frame(ssd1681_handle_t dev, const uint8_t *frame,

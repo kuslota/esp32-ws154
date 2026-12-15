@@ -69,6 +69,9 @@ void epd_present_set_gray_source(epd_present_t *p, const uint8_t *packed);
  * gray areas of a menu frame in grayscale mode. */
 void epd_present_set_gray_view(epd_present_t *p, const uint8_t *packed, game_view_t view);
 bool epd_present_lifetime_reached(const epd_present_t *p);
+/* Call before each frame of an animation: the update count starts anew, as after a game, so the
+ * renewal's full refresh does not interrupt it. */
+void epd_present_extend(epd_present_t *p);
 unsigned epd_present_updates(const epd_present_t *p);
 unsigned epd_present_pending(const epd_present_t *p);
 void epd_present_wait_slot(const epd_present_t *p, int64_t image_deadline);

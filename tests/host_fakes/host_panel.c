@@ -28,7 +28,7 @@ esp_err_t ssd1681_create(const ssd1681_config_t *config, ssd1681_handle_t *out)
 
 esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t d)
 {
-    assert(d && !P.powered && !P.updates);
+    assert(d);
     P.continuous_play = true;
     ++P.continuous_enables;
     return ESP_OK;

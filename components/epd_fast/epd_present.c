@@ -26,6 +26,11 @@ bool epd_present_lifetime_reached(const epd_present_t *p)
     return p->updates >= EPD_PRESENT_MAX_UPDATES;
 }
 
+void epd_present_extend(epd_present_t *p)
+{
+    if (p->display && ssd1681_enable_continuous_play(p->display) == ESP_OK) p->updates = 0;
+}
+
 unsigned epd_present_updates(const epd_present_t *p) { return p->updates; }
 unsigned epd_present_pending(const epd_present_t *p) { return fast_display_pending(p->display); }
 void epd_present_wait_slot(const epd_present_t *p, int64_t image_deadline) { fast_display_wait_slot(p->display, image_deadline); }

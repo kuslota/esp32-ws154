@@ -207,8 +207,7 @@ static void increment_saturated(unsigned *counter)
 esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t d)
 {
     if (!d) return ESP_ERR_INVALID_ARG;
-    if (d->powered || d->fault || d->updates || d->since_clean)
-        return ESP_ERR_INVALID_STATE;
+    if (d->fault) return ESP_ERR_INVALID_STATE;
     d->continuous_play = true;
     return ESP_OK;
 }

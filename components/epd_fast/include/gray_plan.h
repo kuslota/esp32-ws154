@@ -1,4 +1,5 @@
 #pragma once
+#include <assert.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include "gray_config.h"
@@ -36,7 +37,7 @@ typedef struct {
     bool adaptive_configured; /* false uses the fixed L>K>L defaults instead of `adaptive` */
     uint8_t weak_wl[GRAY_PIXELS/8]; /* frozen eligibility for a settled W->L */
 } gray_plan_t;
-_Static_assert(sizeof(gray_pixel_t) == 2, "Gray state must fit two bytes per pixel");
+static_assert(sizeof(gray_pixel_t) == 2, "Gray state must fit two bytes per pixel");
 void gray_plan_seed(gray_plan_t *p, const uint8_t *binary);
 /* Optional packed game image replaces just the p->view viewport. */
 void gray_plan_target(gray_plan_t *p, const uint8_t *binary, const uint8_t *game);

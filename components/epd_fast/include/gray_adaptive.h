@@ -12,7 +12,12 @@ typedef struct {
     int8_t return_delta[GRAY_ROUTES];
     uint8_t reverse_percent[GRAY_ROUTES];
 } gray_adaptive_t;
+#ifdef WS154_PANEL_GDEM0189T61
+/* The first pulses toward white move the ink most, so cutting them short needs a stronger way back. */
+#define GRAY_ADAPTIVE_DEFAULT {3,0,{-2,-1,0,0,0,-1},{150,0,150,200,0,0}}
+#else
 #define GRAY_ADAPTIVE_DEFAULT {3,0,{-1,0,0,0,0,0},{150,0,0,0,0,0}}
+#endif
 static_assert(sizeof(gray_adaptive_t)==14,"Stable v3 adaptive settings layout");
 static inline bool gray_adaptive_valid(const gray_adaptive_t *c) {
     if (!c || c->history_mode>3 || c->weak_wl>2) return false;

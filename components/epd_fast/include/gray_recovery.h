@@ -20,8 +20,13 @@ typedef struct {
 
 static inline const gray_recovery_tuning_t *gray_recovery_quality(void)
 {
+#ifdef WS154_PANEL_GDEM0189T61
+    static const gray_recovery_tuning_t tuning = {.black_pulses = 6, .light_halves = 6, .dark_halves = 4,
+                                                 .groups = 8, .tile_edge = 8, .keep_paths = false};
+#else
     static const gray_recovery_tuning_t tuning = {.black_pulses = 4, .light_halves = 7, .dark_halves = 3,
                                                  .groups = 8, .tile_edge = 8, .keep_paths = false};
+#endif
     return &tuning;
 }
 
@@ -34,7 +39,7 @@ static inline const gray_recovery_tuning_t *gray_recovery_balanced(void)
 
 static inline bool gray_recovery_tuning_valid(const gray_recovery_tuning_t *t)
 {
-    return (t->black_pulses == 1 || t->black_pulses == 2 || t->black_pulses == 4) &&
+    return (t->black_pulses == 1 || t->black_pulses == 2 || t->black_pulses == 4 || t->black_pulses == 6) &&
            t->light_halves >= 4 && t->light_halves <= 8 && t->dark_halves >= 2 && t->dark_halves <= 4 &&
            (t->groups == 2 || t->groups == 4 || t->groups == 8 || t->groups == 16) &&
            (t->tile_edge == 8 || t->tile_edge == 16);

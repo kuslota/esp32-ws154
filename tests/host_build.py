@@ -22,12 +22,13 @@ def module_path(name):
     return next(d / name for d in (COMPONENTS / 'epd_fast', COMPONENTS / 'ssd1681_fast', COMPONENTS / 'game_audio', COMPONENTS / 'ws154_power') if (d / name).exists())
 
 
-def run(test_source, modules=(), fakes=(), optimize='-O1', scenarios=((),)):
+def run(test_source, modules=(), fakes=(), optimize='-O1', scenarios=((),), defines=()):
     """Build test_source with components/<module> and tests/host_fakes/<fake> sources, then run it.
 
     modules: file names under a component directory, compiled as separate translation units.
     fakes: extra fake file names under tests/host_fakes.
     A test may instead #include a component .c file to reach its static state.
+    defines: preprocessor definitions for every source, such as 'WS154_PANEL_GDEM0189T61=1'.
     scenarios: argument lists; the binary runs once per list so each run starts
     with fresh static state, and with an empty directory named by $HOST_TEST_DIR.
     """
@@ -37,7 +38,7 @@ def run(test_source, modules=(), fakes=(), optimize='-O1', scenarios=((),)):
         sources = [work / 'test.c', *(module_path(m) for m in modules), *(FAKES / f for f in (*LIBRARY_FAKES, *fakes))]
         includes = [f'-I{p}' for p in INCLUDES]
         compile_ = subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined', optimize,
-                                   *includes, *map(str, sources), '-o', str(work / 'test'), '-lm'])
+                                   *(f'-D{d}' for d in defines), *includes, *map(str, sources), '-o', str(work / 'test'), '-lm'])
         if compile_.returncode: sys.exit('host test failed to compile')
         for index, arguments in enumerate(scenarios):
             scratch = work / f'scratch{index}'

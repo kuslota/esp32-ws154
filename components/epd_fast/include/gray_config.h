@@ -7,8 +7,13 @@
 typedef struct {
     uint8_t version, dose[4][4], retarget_gain, scan_policy;
 } gray_config_t;
+#ifdef WS154_PANEL_GDEM0189T61
+#define GRAY_CONFIG_DEFAULT {1, {{0,3,4,10},{5,0,3,6},{6,3,0,5},{9,4,2,0}}, 2, 0}
+#define GRAY_HOLDS_DEFAULT 0x8463u
+#else
 #define GRAY_CONFIG_DEFAULT {1, {{0,2,4,7},{4,0,2,6},{4,3,0,5},{7,6,3,0}}, 2, 0}
 #define GRAY_HOLDS_DEFAULT 0xe667u
+#endif
 #define GRAY_STRENGTH_DEFAULT 0u
 #define GRAY_IMMEDIATE_DEFAULT 1u
 #define GRAY_DOSE_MAX 12u

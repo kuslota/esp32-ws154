@@ -19,6 +19,25 @@ latch). Written for InkBoy, usable on its own.
 ESP-IDF. A NULL driver config uses the Waveshare board wiring (power 6, busy 8, rst 9, dc 10, cs 11, clk 12,
 mosi 13, SPI2); pass an `ssd1681_config_t` for any other board.
 
+### 1.89-inch panel
+
+The driver also runs the 200x152 GDEM0189T61 (GoodDisplay) on the same board. It takes the same 200x200 frames and
+shows rows 24 to 175, so a 160x144 game fits and anything outside those rows is cut off. Build everything with
+`WS154_PANEL_GDEM0189T61` defined to make it the default panel, with grayscale doses and Quality recovery measured on
+it:
+
+```cmake
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+idf_build_set_property(COMPILE_DEFINITIONS "WS154_PANEL_GDEM0189T61=1" APPEND)
+project(my_app)
+```
+
+In PlatformIO add `-DWS154_PANEL_GDEM0189T61=1` to `build_flags`. Without it nothing changes for the 1.54-inch panel.
+
+Gate and source voltages are always the panel's factory ones, so the lower white drive settings return
+`ESP_ERR_NOT_SUPPORTED`. `ssd1681_gdem0189t61_vcom()` makes the fast modes lighter or darker, from 0x18 (-0.6 V) to 0x44
+(-1.7 V). The calibration was done at the factory 0x36. Calibrated on one panel.
+
 ### Gray recovery
 
 Grays left behind by movement keep a trace of what was there before. `gray_recovery.h` takes them to black and back,

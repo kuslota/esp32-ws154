@@ -27,15 +27,20 @@ typedef struct {
     uint32_t upload_bytes; /* Mixed scans only: plane bytes sent; rows already zero in RAM are skipped. */
 } ssd1681_timing_t;
 
+/* GDEM0189T61 (1.89 inch, 200x152) takes the same 200x200 frames and shows rows 24..175. */
+typedef enum { SSD1681_PANEL_GDEY0154D67, SSD1681_PANEL_GDEM0189T61 } ssd1681_panel_t;
+
 typedef struct {
     int power; /* active-low panel supply switch */
     int busy, rst, dc, cs, clk, mosi;
     int spi_host; /* spi_host_device_t */
     unsigned spi_hz;
+    ssd1681_panel_t panel;
 } ssd1681_config_t;
 
 /* Single task owns this synchronous driver. No public raw-command interface. NULL config = the
- * Waveshare ESP32-S3-ePaper-1.54 V2 board, SPI2 at SSD1681_SPI_HZ. */
+ * Waveshare ESP32-S3-ePaper-1.54 V2 board, SPI2 at SSD1681_SPI_HZ, with the GDEM0189T61 when built with
+ * WS154_PANEL_GDEM0189T61. */
 esp_err_t ssd1681_create(const ssd1681_config_t *config, ssd1681_handle_t *out);
 /* For sustained motion (gameplay, animations); otherwise the driver enforces SSD1681_MAX_UPDATES. */
 esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t dev);
@@ -46,6 +51,10 @@ esp_err_t ssd1681_analog_power(ssd1681_handle_t dev, bool on,
                              ssd1681_timing_t *timing);
 esp_err_t ssd1681_power_off(ssd1681_handle_t dev);
 esp_err_t ssd1681_destroy(ssd1681_handle_t dev);
+
+/* Darkness of the GDEM0189T61 fast modes: VCOM in 25 mV steps, used from the next scan.
+ * False outside 0x18 (-0.6 V, lightest) to 0x44 (-1.7 V). The factory value is 0x36. */
+bool ssd1681_gdem0189t61_vcom(uint8_t code);
 
 /* Fixed Waveshare V2 packages with their volatile voltage/end settings. No call accepts a
  * caller-supplied LUT. Partial scans need a completed full; errors latch a fault and cut panel power. */

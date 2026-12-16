@@ -172,4 +172,5 @@ int main(void)
 }
 '''
 
-run(CODE, modules=[*DISPLAY_MODULES, 'gray_recovery.c'], fakes=['host_panel.c'], optimize='-O2')
+for panel in ([], ['WS154_PANEL_GDEM0189T61=1']):
+    run(CODE, modules=[*DISPLAY_MODULES, 'gray_recovery.c'], fakes=['host_panel.c'], optimize='-O2', defines=panel)

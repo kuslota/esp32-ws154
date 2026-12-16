@@ -17,7 +17,7 @@
 enum {
     CMD_DRIVER_OUTPUT = 0x01, CMD_SLEEP = 0x10, CMD_ENTRY = 0x11,
     CMD_RESET = 0x12, CMD_TEMPERATURE = 0x18, CMD_ACTIVATE = 0x20,
-    CMD_UPDATE = 0x22, CMD_CURRENT = 0x24, CMD_PREVIOUS = 0x26,
+    CMD_RAM_OPTION = 0x21, CMD_UPDATE = 0x22, CMD_CURRENT = 0x24, CMD_PREVIOUS = 0x26,
     CMD_LUT = 0x32, CMD_BORDER = 0x3c, CMD_X_WINDOW = 0x44,
     CMD_Y_WINDOW = 0x45, CMD_X_CURSOR = 0x4e, CMD_Y_CURSOR = 0x4f,
     CMD_VENDOR_GATE = 0x03, CMD_VENDOR_SOURCE = 0x04, CMD_VENDOR_VCOM = 0x2c,
@@ -32,12 +32,29 @@ static const char *TAG = "ssd1681";
 static const ssd1681_config_t BOARD_DEFAULT = {
     .power = 6, .busy = 8, .rst = 9, .dc = 10, .cs = 11, .clk = 12, .mosi = 13,
     .spi_host = SPI2_HOST, .spi_hz = SSD1681_SPI_HZ,
+#ifdef WS154_PANEL_GDEM0189T61
+    .panel = SSD1681_PANEL_GDEM0189T61,
+#endif
 };
+
+/* GDEM0189T61: 152 gates showing the middle rows of the shared 200x200 canvas. Gate and source voltages
+ * are always the factory ones; the volatile LUT and its end option come from the 1.54-inch package. */
+enum { GDEM_TOP = 24, GDEM_ROWS = 152, GDEM_VCOM_MIN = 0x18, GDEM_VCOM_FACTORY = 0x36, GDEM_VCOM_MAX = 0x44 };
+/* -0.6 V to -1.7 V in 25 mV steps. The panel is rated from -0.2 V, but there resting blacks slowly fade. */
+static uint8_t gdem_vcom = GDEM_VCOM_FACTORY;
+bool ssd1681_gdem0189t61_vcom(uint8_t code)
+{
+    if (code < GDEM_VCOM_MIN || code > GDEM_VCOM_MAX) return false;
+    gdem_vcom = code;
+    return true;
+}
 
 struct ssd1681_device {
     ssd1681_config_t cfg;
     spi_device_handle_t spi;
     bool fast_transport;
+    bool gdem;
+    uint8_t gdem_vcom_applied;
     unsigned active_spi_hz;
     SemaphoreHandle_t completion;
     portMUX_TYPE lock;
@@ -129,7 +146,7 @@ static esp_err_t send_command(struct ssd1681_device *d, uint8_t command)
     case CMD_PREVIOUS: case CMD_LUT: case CMD_BORDER: case CMD_X_WINDOW:
     case CMD_Y_WINDOW: case CMD_X_CURSOR: case CMD_Y_CURSOR:
     case CMD_VENDOR_GATE: case CMD_VENDOR_SOURCE: case CMD_VENDOR_VCOM:
-    case CMD_VENDOR_PARTIAL: case CMD_VENDOR_END:
+    case CMD_VENDOR_PARTIAL: case CMD_VENDOR_END: case CMD_RAM_OPTION:
         break;
     default: return ESP_ERR_NOT_SUPPORTED;
     }
@@ -215,7 +232,7 @@ esp_err_t ssd1681_enable_continuous_play(ssd1681_handle_t d)
 /* Vendor profile: entry 0x01 (Y decrements) from Y=199, so frame row r lives at Y=199-r. */
 static esp_err_t ram_cursor(struct ssd1681_device *d, unsigned row)
 {
-    const uint8_t cursor_y[] = {(uint8_t)(d->vendor_profile ? SSD1681_HEIGHT - 1 - row : row), 0};
+    const uint8_t cursor_y[] = {(uint8_t)(d->gdem ? row - GDEM_TOP : d->vendor_profile ? SSD1681_HEIGHT - 1 - row : row), 0};
     ESP_RETURN_ON_ERROR(reg_byte(d, CMD_X_CURSOR, 0), TAG, "X cursor");
     return reg_write(d, CMD_Y_CURSOR, cursor_y, sizeof(cursor_y));
 }
@@ -223,12 +240,13 @@ static esp_err_t ram_cursor(struct ssd1681_device *d, unsigned row)
 static esp_err_t frame_window(struct ssd1681_device *d)
 {
     const uint8_t x[] = {0, 24};
-    const uint8_t y[] = {d->vendor_profile ? 199 : 0, 0,
-                         d->vendor_profile ? 0 : 199, 0};
+    const bool down = d->vendor_profile && !d->gdem;
+    const uint8_t last = d->gdem ? GDEM_ROWS - 1 : 199;
+    const uint8_t y[] = {down ? last : 0, 0, down ? 0 : last, 0};
     ESP_RETURN_ON_ERROR(reg_write(d, CMD_X_WINDOW, x, sizeof(x)), TAG, "X window");
     ESP_RETURN_ON_ERROR(reg_write(d, CMD_Y_WINDOW, y, sizeof(y)), TAG, "Y window");
     d->window_ok = true;
-    return ram_cursor(d, 0);
+    return ram_cursor(d, d->gdem ? GDEM_TOP : 0);
 }
 
 /* The window stays full height: the counter walks rows first..first+rows-1 and the
@@ -236,6 +254,12 @@ static esp_err_t frame_window(struct ssd1681_device *d)
 static esp_err_t plane_upload(struct ssd1681_device *d, const uint8_t *frame,
                               unsigned first, unsigned rows, bool previous)
 {
+    if (d->gdem) {
+        const unsigned end = first + rows < GDEM_TOP + GDEM_ROWS ? first + rows : GDEM_TOP + GDEM_ROWS;
+        if (first < GDEM_TOP) first = GDEM_TOP;
+        if (first >= end) return ESP_OK;
+        rows = end - first;
+    }
     const bool fresh = !d->window_ok;
     if (fresh) ESP_RETURN_ON_ERROR(frame_window(d), TAG, "frame window");
     if (!fresh || first) ESP_RETURN_ON_ERROR(ram_cursor(d, first), TAG, "RAM cursor");
@@ -270,6 +294,7 @@ esp_err_t ssd1681_create(const ssd1681_config_t *config, ssd1681_handle_t *out)
     struct ssd1681_device *d = calloc(1, sizeof(*d));
     if (!d) return ESP_ERR_NO_MEM;
     d->cfg = config ? *config : BOARD_DEFAULT;
+    d->gdem = d->cfg.panel == SSD1681_PANEL_GDEM0189T61;
     d->lock = (portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
     d->completion = xSemaphoreCreateBinary();
     esp_err_t err = d->completion ? ESP_OK : ESP_ERR_NO_MEM;
@@ -344,7 +369,7 @@ esp_err_t ssd1681_power_on(ssd1681_handle_t d)
     ESP_RETURN_ON_ERROR(wait_idle(d), TAG, "reset busy");
     /* Increasing X/Y addressing, MSB left, as in the GxEPD2 GDEY0154D67 driver; Waveshare's sample
      * uses decreasing Y with a matching reversed gate scan. */
-    const uint8_t output[] = {199, 0, 0};
+    const uint8_t output[] = {d->gdem ? GDEM_ROWS - 1 : 199, 0, 0};
     ESP_RETURN_ON_ERROR(reg_write(d, CMD_DRIVER_OUTPUT, output, sizeof(output)), TAG, "gate scan");
     ESP_RETURN_ON_ERROR(reg_byte(d, CMD_ENTRY, 0x03), TAG, "RAM entry");
     ESP_RETURN_ON_ERROR(reg_byte(d, CMD_BORDER, 0x05), TAG, "border");
@@ -410,6 +435,7 @@ static esp_err_t vendor_reset(struct ssd1681_device *d, bool software)
 static esp_err_t vendor_load(struct ssd1681_device *d, bool partial)
 {
     ram_forget(d);
+    if (d->gdem && !(partial && d->vendor_mixed)) return ESP_ERR_NOT_SUPPORTED;
     const uint8_t *p = partial ? ws_vendor_partial : ws_vendor_full;
     const uint8_t *lut = p;
     uint8_t mixed_lut[SSD1681_LUT_BYTES];
@@ -427,7 +453,9 @@ static esp_err_t vendor_load(struct ssd1681_device *d, bool partial)
     }
     ESP_RETURN_ON_ERROR(reg_write(d, CMD_LUT, lut, SSD1681_LUT_BYTES), TAG, "vendor LUT");
     ESP_RETURN_ON_ERROR(wait_idle(d), TAG, "vendor LUT busy");
+    /* The factory end option appends two frames to every scan: 60 ms instead of 20 at 50 Hz. */
     ESP_RETURN_ON_ERROR(reg_byte(d, CMD_VENDOR_END, p[153]), TAG, "vendor end");
+    if (d->gdem) { d->gdem_vcom_applied = 0; return ESP_OK; }
     ESP_RETURN_ON_ERROR(reg_byte(d, CMD_VENDOR_GATE, p[154]), TAG, "vendor gate");
     const uint8_t *source = p + 155;
     /* SSD1681 rev 0.13 p21: VSL -15/-13/-11/-9 V, selected by LUT1 for white drive. The weak W>L
@@ -446,10 +474,26 @@ static esp_err_t vendor_load(struct ssd1681_device *d, bool partial)
     return reg_byte(d, CMD_VENDOR_VCOM, p[158]);
 }
 
+static esp_err_t gdem_setup(struct ssd1681_device *d)
+{
+    const uint8_t output[] = {GDEM_ROWS - 1, 0, 0};
+    ESP_RETURN_ON_ERROR(reg_write(d, CMD_DRIVER_OUTPUT, output, sizeof(output)), TAG, "GDEM gates");
+    ESP_RETURN_ON_ERROR(reg_byte(d, CMD_ENTRY, 0x03), TAG, "GDEM entry");
+    ESP_RETURN_ON_ERROR(reg_byte(d, CMD_BORDER, 0x05), TAG, "GDEM border");
+    return reg_byte(d, CMD_TEMPERATURE, 0x80);
+}
+
 static esp_err_t vendor_full_run(struct ssd1681_device *d, const uint8_t *frame,
                                  ssd1681_timing_t *timing)
 {
     ESP_RETURN_ON_ERROR(vendor_reset(d, true), TAG, "vendor full reset");
+    if (d->gdem) {
+        ESP_RETURN_ON_ERROR(gdem_setup(d), TAG, "GDEM setup");
+        int64_t upload;
+        ESP_RETURN_ON_ERROR(ssd1681_write_frame(d, frame, SSD1681_FRAME_BYTES, false, &upload), TAG, "GDEM current");
+        ESP_RETURN_ON_ERROR(ssd1681_write_frame(d, frame, SSD1681_FRAME_BYTES, true, &upload), TAG, "GDEM previous");
+        return activate(d, 0xf7, timing);
+    }
     const uint8_t output[] = {199, 0, 1};
     ESP_RETURN_ON_ERROR(reg_write(d, CMD_DRIVER_OUTPUT, output, sizeof(output)), TAG, "vendor gates");
     ESP_RETURN_ON_ERROR(reg_byte(d, CMD_ENTRY, 0x01), TAG, "vendor entry");
@@ -465,9 +509,41 @@ static esp_err_t vendor_full_run(struct ssd1681_device *d, const uint8_t *frame,
     return activate(d, 0xc7, timing);
 }
 
+static esp_err_t gdem_apply_vcom(struct ssd1681_device *d)
+{
+    if (d->gdem_vcom_applied == gdem_vcom) return ESP_OK;
+    ESP_RETURN_ON_ERROR(reg_byte(d, CMD_VENDOR_VCOM, gdem_vcom), TAG, "GDEM VCOM");
+    d->gdem_vcom_applied = gdem_vcom;
+    return ESP_OK;
+}
+
+/* The first fast scan after a full refresh fades its blacks, most at the top edge. Driving them once
+ * more holds. Both RAM planes still contain that image; 0x84 reads R inverted and BW as zero. */
+static esp_err_t gdem_redrive_blacks(struct ssd1681_device *d)
+{
+    const unsigned scans = d->gray_frame_rate == 7 ? 8 : 3;
+    ssd1681_timing_t scan;
+    ESP_RETURN_ON_ERROR(gdem_apply_vcom(d), TAG, "GDEM black VCOM");
+    ESP_RETURN_ON_ERROR(reg_byte(d, CMD_RAM_OPTION, 0x84), TAG, "GDEM black mask");
+    for (unsigned i = 0; i < scans; ++i)
+        ESP_RETURN_ON_ERROR(activate(d, 0x0c, &scan), TAG, "GDEM black pass");
+    return reg_byte(d, CMD_RAM_OPTION, 0x00);
+}
+
 static esp_err_t vendor_partial_prepare(struct ssd1681_device *d)
 {
     if (!d->vendor_partial) {
+        ssd1681_timing_t power;
+        if (d->gdem) {
+            /* Factory voltages from the full-refresh set. The partial set (0xb9) leaves VCOM at 0x00 on
+             * this panel, so resting pixels drift toward white. */
+            ESP_RETURN_ON_ERROR(activate(d, 0xb1, &power), TAG, "GDEM factory voltages");
+            ESP_RETURN_ON_ERROR(vendor_load(d, true), TAG, "GDEM LUT");
+            ESP_RETURN_ON_ERROR(reg_byte(d, CMD_BORDER, 0x80), TAG, "GDEM border");
+            ESP_RETURN_ON_ERROR(activate(d, 0xc0, &power), TAG, "GDEM power");
+            d->analog_on = true;
+            return gdem_redrive_blacks(d);
+        }
         ESP_RETURN_ON_ERROR(vendor_reset(d, false), TAG, "vendor partial reset");
         ESP_RETURN_ON_ERROR(vendor_load(d, true), TAG, "vendor partial package");
         /* SSD1681 R37 F[6]: 0 disables automatic RAM ping-pong. Mixed scans
@@ -476,7 +552,6 @@ static esp_err_t vendor_partial_prepare(struct ssd1681_device *d)
         ESP_RETURN_ON_ERROR(reg_write(d, CMD_VENDOR_PARTIAL, partial_config,
                                       sizeof(partial_config)), TAG, "vendor partial options");
         ESP_RETURN_ON_ERROR(reg_byte(d, CMD_BORDER, 0x80), TAG, "vendor partial border");
-        ssd1681_timing_t power;
         ESP_RETURN_ON_ERROR(activate(d, 0xc0, &power), TAG, "vendor partial power");
         d->analog_on = true;
     }
@@ -529,8 +604,8 @@ esp_err_t ssd1681_vendor_adopt(ssd1681_handle_t d, const uint8_t *frame, size_t 
     d->vendor_profile = true;
     ram_forget(d);
     const uint8_t output[] = {199, 0, 1};
-    esp_err_t error = reg_write(d, CMD_DRIVER_OUTPUT, output, sizeof(output));
-    if (!error) error = reg_byte(d, CMD_ENTRY, 0x01);
+    esp_err_t error = d->gdem ? gdem_setup(d) : reg_write(d, CMD_DRIVER_OUTPUT, output, sizeof(output));
+    if (!error && !d->gdem) error = reg_byte(d, CMD_ENTRY, 0x01);
     int64_t upload;
     if (!error) error = ssd1681_write_frame(d, frame, length, false, &upload);
     if (!error) error = ssd1681_write_frame(d, frame, length, true, &upload);
@@ -545,10 +620,11 @@ esp_err_t ssd1681_vendor_partial(ssd1681_handle_t d, const uint8_t *frame,
     if (!d->powered || d->fault || !d->vendor_profile || !d->full_done || d->vendor_mixed ||
         clean_limit_reached(d) || update_limit_reached(d, 1)) return ESP_ERR_INVALID_STATE;
     increment_saturated(&d->updates);
-    esp_err_t error = vendor_partial_prepare(d);
+    esp_err_t error = d->gdem ? vendor_reset(d, false) : vendor_partial_prepare(d);
+    if (!error && d->gdem) error = reg_byte(d, CMD_BORDER, 0x80);
     int64_t upload;
     if (!error) error = ssd1681_write_frame(d, frame, length, false, &upload);
-    if (!error) error = activate(d, 0xcf, timing);
+    if (!error) error = activate(d, d->gdem ? 0xff : 0xcf, timing);
     return vendor_result(d, error, true);
 }
 
@@ -606,6 +682,7 @@ esp_err_t ssd1681_vendor_gray_frame_rate(ssd1681_handle_t d, unsigned code)
 esp_err_t ssd1681_vendor_gray_wave_mode(ssd1681_handle_t d, unsigned mode)
 {
     if (!d || mode>=SSD1681_GRAY_WAVE_COUNT) return ESP_ERR_INVALID_ARG;
+    if (d->gdem && mode != SSD1681_GRAY_WAVE_NORMAL) return ESP_ERR_NOT_SUPPORTED;
     if (!d->powered || d->fault || !d->full_done || !d->vendor_profile ||
         !d->vendor_mixed ||
         !d->vendor_skip_hold_frame || d->gray_frame_rate!=7 || d->analog_on ||
@@ -627,6 +704,7 @@ esp_err_t ssd1681_vendor_gray_wave_mode(ssd1681_handle_t d, unsigned mode)
 esp_err_t ssd1681_vendor_gray_strength(ssd1681_handle_t d, unsigned preset)
 {
     if (!d || preset > 3) return ESP_ERR_INVALID_ARG;
+    if (d->gdem && preset) return ESP_ERR_NOT_SUPPORTED;
     if (!d->powered || d->fault || !d->full_done || !d->vendor_profile ||
         !d->vendor_mixed ||
         !d->vendor_skip_hold_frame || d->gray_frame_rate != 7 || d->analog_on ||
@@ -729,6 +807,7 @@ static esp_err_t vendor_mixed_run(struct ssd1681_device *d, const uint8_t *black
                                  ssd1681_timing_t *timing)
 {
     ESP_RETURN_ON_ERROR(vendor_partial_prepare(d), TAG, "mixed prepare");
+    if (d->gdem) ESP_RETURN_ON_ERROR(gdem_apply_vcom(d), TAG, "mixed VCOM");
     if (!d->analog_on) return ESP_ERR_INVALID_STATE;
     const int64_t start = esp_timer_get_time();
     uint32_t bytes = 0;
@@ -796,6 +875,7 @@ esp_err_t ssd1681_power_off(ssd1681_handle_t d)
             result = ssd1681_analog_power(d, false, &timing);
         }
         if (result == ESP_OK) result = reg_byte(d, CMD_SLEEP, 0x01);
+        if (result == ESP_OK && d->gdem) vTaskDelay(pdMS_TO_TICKS(100));
     }
     if (d->spi) {
         esp_err_t err = spi_bus_remove_device(d->spi);

@@ -22,6 +22,27 @@ esp_err_t fast_display_set_dither_pulses(unsigned black_pulses, unsigned white_p
     return ESP_OK;
 }
 
+static bool white_correction;
+static unsigned uncorrected_scans;
+
+void fast_display_set_white_correction(bool enabled)
+{
+    white_correction = enabled;
+    if (!enabled) uncorrected_scans = 0;
+}
+
+/* Adds the correction to the masks of a drive scan when it is due. The black mask lies outside
+ * `frame`'s white pixels and the white mask inside them, so the whole frame is a valid white mask. */
+static bool correct_whites(const uint8_t *frame, uint8_t *white_mask)
+{
+    if (!white_correction) return false;
+    const unsigned interval = dither_black > dither_white ? dither_black : dither_white;
+    if (++uncorrected_scans < interval) return false;
+    uncorrected_scans = 0;
+    memcpy(white_mask, frame, SSD1681_FRAME_BYTES);
+    return true;
+}
+
 static gray_plan_t *gray_plan;
 static bool gray_parallel_active;
 static gray_config_t gray_settings = GRAY_CONFIG_DEFAULT;
@@ -182,6 +203,7 @@ static esp_err_t start_reference(ssd1681_handle_t d, const uint8_t *frame, displ
     if (!d || !frame || mode >= DISPLAY_MODE_COUNT) return ESP_ERR_INVALID_ARG;
     owner = NULL; prepared = false;
     standard_last_scans = 0;
+    uncorrected_scans = 0;
     if (adopt) memcpy(previous, frame, sizeof(previous));
     if (mode == DISPLAY_STANDARD) {
         hold_end_pending = false;
@@ -458,6 +480,7 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
     const int64_t activation_start = esp_timer_get_time();
     const int64_t gap = last_start ? activation_start - last_start : 0;
     unsigned driven = drive_counters_prepare(drive_counters, frame, dither_black, dither_white, black, white);
+    const bool corrected = driven && correct_whites(frame, white);
     const int64_t masks_done = esp_timer_get_time();
     if (!error) error = ssd1681_vendor_mixed_scan(d, black, white, sizeof(previous), &timing);
     if (error) { owner = NULL; return error; }
@@ -469,9 +492,9 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
     if (!driven) ESP_LOGI("fast_display", "PLAYER_DITHER_HOLD_END,mode,%u", selected);
     const int64_t cost = esp_timer_get_time() - activation_start + 2000;
     if (was_prepared && cost > scan_cost_us) scan_cost_us = cost;
-    ESP_LOGI("fast_display", "PLAYER_DITHER_DRIVE,mode,%u,black,%u,white,%u,driven,%u,pending_pixels,%u,prepare_us,%" PRId64 ",transport_us,%" PRId64 ",complete_us,%" PRId64,
+    ESP_LOGI("fast_display", "PLAYER_DITHER_DRIVE,mode,%u,black,%u,white,%u,driven,%u,pending_pixels,%u,prepare_us,%" PRId64 ",transport_us,%" PRId64 ",complete_us,%" PRId64 ",corrected,%u",
              selected, dither_black, dither_white, driven, drive_counters->pending_pixels,
-             masks_done - activation_start, delivered - masks_done, esp_timer_get_time() - delivered);
+             masks_done - activation_start, delivered - masks_done, esp_timer_get_time() - delivered, corrected);
     memcpy(previous, frame, sizeof(previous));
     prepared = true; last_start = activation_start; ++updates;
     ESP_LOGI("fast_display", "PLAYER_DITHER_SCAN,start_us,%" PRId64 ",end_us,%" PRId64 ",driven,%u",

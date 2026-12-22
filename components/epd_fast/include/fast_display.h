@@ -53,6 +53,12 @@ unsigned fast_display_standard_last_scans(void);
 
 
 esp_err_t fast_display_set_dither_pulses(unsigned black, unsigned white);
+/* Dithered mode only, off by default. In bright light resting white pixels slowly darken while analog
+ * power is on, most likely because the panel's transistors leak. Once per update's worth of drive scans
+ * (8 at the default pulses) one of them also drives every resting white pixel, much as the stock partial
+ * waveform does on each update. No scan is added. These pulses are not balanced by black ones, so leave
+ * it off for continuous motion such as games. */
+void fast_display_set_white_correction(bool enabled);
 void fast_display_wait_slot(ssd1681_handle_t d, int64_t image_deadline);
 /* Nonzero while work remains: the pending pixel count, or 1 when only the
  * HOLD ending remains. Zero when settled or context invalid. */

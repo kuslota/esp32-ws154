@@ -38,6 +38,13 @@ Gate and source voltages are always the panel's factory ones, so the lower white
 `ESP_ERR_NOT_SUPPORTED`. `ssd1681_gdem0189t61_vcom()` makes the fast modes lighter or darker, from 0x18 (-0.6 V) to 0x44
 (-1.7 V). The calibration was done at the factory 0x36. Calibrated on one panel.
 
+### White correction
+
+In bright light, white areas that never change turn patchy gray in the dithered mode, most likely because light makes the
+panel's transistors leak while analog power is on. `fast_display_set_white_correction(true)` makes every eighth drive scan also drive the resting white
+pixels, about once per screen update. It adds no scan. The extra pulses only go toward white, so keep it for menus and
+reading and turn it off for games and video. Off by default; the other modes ignore it.
+
 ### Gray recovery
 
 Grays left behind by movement keep a trace of what was there before. `gray_recovery.h` takes them to black and back,

@@ -5,15 +5,25 @@
 #define FILL_ROW (200 / 4)
 #define FILL_HEIGHT 180
 
-static uint8_t scaled[FILL_ROW * FILL_HEIGHT];
+/* Taken on the first Fill frame and given back when the game ends: Wi-Fi and apps need the internal RAM. */
+static uint8_t *scaled;
 /* A whole-panel row cache: kept out of internal RAM, which games and Bluetooth need. */
 static uint8_t *previous;
 static bool valid;
 
 void game_view_reset(void) { valid = false; }
 
+void game_view_release(void)
+{
+    heap_caps_free(scaled);
+    scaled = NULL;
+}
+
 const uint8_t *game_view_scale(const uint8_t *packed)
 {
+    if (!scaled) scaled = heap_caps_malloc(FILL_ROW * FILL_HEIGHT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!scaled) scaled = heap_caps_malloc(FILL_ROW * FILL_HEIGHT, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!scaled) return NULL;
     for (unsigned y = 0; y < FILL_HEIGHT; ++y) {
         uint8_t *dst = scaled + y * FILL_ROW;
         /* floor(y*4/5) repeats the source row at y%5==1. */

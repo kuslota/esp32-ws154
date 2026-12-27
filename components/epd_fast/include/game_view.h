@@ -30,8 +30,10 @@ static inline bool game_view_equal(game_view_t a, game_view_t b)
 
 /* Fill-screen helpers. All state is static: call from the one display task. */
 void game_view_reset(void);
-/* Scales a 160x144 packed frame into an internal GAME_VIEW_FILL image. */
+/* Scales a 160x144 packed frame into an internal GAME_VIEW_FILL image; NULL without memory for it. */
 const uint8_t *game_view_scale(const uint8_t *packed);
+/* Frees that image once no frame uses it. */
+void game_view_release(void);
 /* Same contract as gb_video_convert_fast / gb_video_prepare_gray, for GAME_VIEW_FILL. */
 unsigned game_view_convert_fast(const uint8_t *image, uint8_t *panel);
 unsigned game_view_prepare_gray(const uint8_t *image, uint8_t *panel);

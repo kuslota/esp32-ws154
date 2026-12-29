@@ -131,12 +131,14 @@ bool epd_present_once(epd_present_t *p, const char *label)
 int64_t epd_present_service_deadline(const epd_present_t *p)
 {
     if (p->settling) return 0;
+    const int64_t clean_due = fast_display_clean_due_us(p->display);
+    if (clean_due != INT64_MAX) return clean_due > 0 ? clean_due : 0;
     return p->analog ? p->last_drive + EPD_PRESENT_ANALOG_IDLE_US : INT64_MAX;
 }
 
 int epd_present_service(epd_present_t *p)
 {
-    if (p->settling) {
+    if (p->settling || fast_display_clean_due_us(p->display) <= esp_timer_get_time()) {
         if (!epd_present(p, false)) return -1;
     } else if (p->analog && esp_timer_get_time() >= epd_present_service_deadline(p)) {
         ssd1681_timing_t timing;

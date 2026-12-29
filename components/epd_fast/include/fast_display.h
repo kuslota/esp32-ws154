@@ -57,6 +57,11 @@ void fast_display_wait_slot(ssd1681_handle_t d, int64_t image_deadline);
 /* Nonzero while work remains: the pending pixel count, or 1 when only the
  * HOLD ending remains. Zero when settled or context invalid. */
 unsigned fast_display_pending(ssd1681_handle_t d);
+/* Dithered mode only: call it with true when a live line such as a waveform starts and with false when it stops, from
+ * any task. It keeps the line from leaving a ghost; see moving_line.h. */
+void fast_display_set_moving_line(bool moving);
+/* When the next clean-up after such a line is due, or INT64_MAX. The panel stays powered until the last one. */
+int64_t fast_display_clean_due_us(ssd1681_handle_t d);
 
 /* One task/display owner shared by menus and gameplay. */
 esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode);

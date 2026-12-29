@@ -10,7 +10,7 @@ latch). Written for InkBoy, usable on its own.
 | Component | Public headers | Purpose |
 | --- | --- | --- |
 | `ssd1681_fast` | `ssd1681_fast.h`, `ssd1681_gray_waveform.h` | Panel driver: SPI transport, fixed waveforms, whitelisted command set. |
-| `epd_fast` | `fast_display.h`, `epd_present.h`, `game_view.h`, `gray_plan.h`, `gray_plan_parallel.h`, `gray_config.h`, `gray_adaptive.h`, `gray_profile.h`, `gray_default_profile.h`, `gray_recovery.h`, `display_mode.h`, `drive_counters.h` | Display task and scheduler with three modes (fast dithered, fast grayscale, and the panel's stock partial refresh with a periodic cleaning full refresh), grayscale planner (serial and two-core), gray recovery for games, game viewports, panel presenter. |
+| `epd_fast` | `fast_display.h`, `epd_present.h`, `game_view.h`, `gray_plan.h`, `gray_plan_parallel.h`, `gray_config.h`, `gray_adaptive.h`, `gray_profile.h`, `gray_default_profile.h`, `gray_recovery.h`, `display_mode.h`, `drive_counters.h`, `moving_line.h` | Display task and scheduler with three modes (fast dithered, fast grayscale, and the panel's stock partial refresh with a periodic cleaning full refresh), grayscale planner (serial and two-core), driving for a live line such as a waveform that leaves no ghost, gray recovery for games, game viewports, panel presenter. |
 | `ws154_pins` | `ws154_pins.h` | Named GPIOs: panel, buttons, battery latch, codec rail, I2S, I2C, USB, SD. |
 | `game_audio` | `game_audio.h` | Mono signed 16-bit output through the ES8311 at 31.25 kHz clocked from the crystal. Bundles esp_codec_dev 1.3.4 (Apache-2.0). |
 | `ws154_power` | `ws154_power.h`, `usb_detect.h` | Battery latch, ext0 wake and deep-sleep holds, `ws154_idle_wait` light-sleep sequencing, USB D+ plug detection. |
@@ -37,6 +37,20 @@ In PlatformIO add `-DWS154_PANEL_GDEM0189T61=1` to `build_flags`. Without it not
 Gate and source voltages are always the panel's factory ones, so the lower white drive settings return
 `ESP_ERR_NOT_SUPPORTED`. `ssd1681_gdem0189t61_vcom()` makes the fast modes lighter or darker, from 0x18 (-0.6 V) to 0x44
 (-1.7 V). The calibration was done at the factory 0x36. Calibrated on one panel.
+
+### Live lines
+
+A thin line that keeps redrawing itself, such as a live waveform, leaves a ghost in the fast dithered mode: every erase
+is a full change, and the extra white pulses charge the panel. Tell the display when such a line runs:
+
+```c
+fast_display_set_moving_line(true);   /* the line starts */
+fast_display_set_moving_line(false);  /* it stops: clean-ups follow for 32 seconds, then ordinary driving */
+```
+
+`epd_present_service()` drives the clean-ups, so keep calling it when `epd_present_service_deadline()` is due. While the
+line moves, the area around it is slightly grayer than with ordinary driving. It needs about 340 KB of PSRAM until the
+last clean-up; without it the line is driven as before. Tuned by eye on the 1.89-inch panel.
 
 ### Gray recovery
 

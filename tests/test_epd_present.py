@@ -31,6 +31,8 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
 { (void)frame; assert(d == live); ++updates; return update_error; }
 unsigned fast_display_pending(ssd1681_handle_t d) { return d == live ? pending : 0; }
 unsigned fast_display_gray_last_scans(void) { return gray_scans; }
+static int64_t clean_due = INT64_MAX;
+int64_t fast_display_clean_due_us(ssd1681_handle_t d) { return d == live ? clean_due : INT64_MAX; }
 unsigned fast_display_standard_last_scans(void) { return 1; }
 static game_view_t gray_view;
 void fast_display_set_gray_game_view(const uint8_t *packed, game_view_t view) { gray_game = packed; gray_view = view; }
@@ -93,6 +95,11 @@ static void analog_off(void)
     host_clock_us = 9000;
     assert(epd_present_service(&p) == 0 && updates == 2);
     assert(epd_present_service_deadline(&p) == 9000 + EPD_PRESENT_ANALOG_IDLE_US);
+    /* A clean-up that waits keeps the panel powered and is driven when it is due. */
+    clean_due = host_clock_us + 900000;
+    assert(epd_present_service_deadline(&p) == clean_due);
+    assert(epd_present_service(&p) == 0 && updates == 2 && analog_offs == 0);
+    clean_due = INT64_MAX;
     host_clock_us = 9000 + EPD_PRESENT_ANALOG_IDLE_US - 1;
     assert(epd_present_service(&p) == 0 && analog_offs == 0);
     host_clock_us = 9000 + EPD_PRESENT_ANALOG_IDLE_US;

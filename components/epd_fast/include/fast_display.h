@@ -63,6 +63,9 @@ void fast_display_set_moving_line(bool moving);
 /* When the next clean-up after such a line is due, or INT64_MAX. The panel stays powered until the last one. */
 int64_t fast_display_clean_due_us(ssd1681_handle_t d);
 
+/* Refreshes black that fades beside changes in dithered mode; see kept_black.h. Off unless an app needs it. */
+void fast_display_keep_black(bool on);
+
 /* One task/display owner shared by menus and gameplay. */
 esp_err_t fast_display_full(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode);
 esp_err_t fast_display_adopt(ssd1681_handle_t d, const uint8_t *frame, display_mode_t mode);

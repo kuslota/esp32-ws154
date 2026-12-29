@@ -1,5 +1,6 @@
 #include "fast_display.h"
 #include "drive_counters.h"
+#include "kept_black.h"
 #include "moving_line.h"
 #include "gray_doses.h"
 #include "gray_plan.h"
@@ -140,8 +141,14 @@ static int64_t last_start;
 static bool hold_end_pending;
 static int64_t scan_cost_us = 40000;
 
+static volatile bool line_moving;
+static volatile bool keep_black;
+
+void fast_display_keep_black(bool on) { keep_black = on; }
+
 void fast_display_set_moving_line(bool moving)
 {
+    line_moving = moving;
     moving_line_set(moving, (uint32_t)(esp_timer_get_time() / 1000));
 }
 
@@ -279,6 +286,7 @@ static esp_err_t start_reference(ssd1681_handle_t d, const uint8_t *frame, displ
     }
     if (error) return error;
     if (!gray) drive_counters_seed(drive_counters, frame);
+    kept_black_reset();
     if (!adopt) memcpy(previous, frame, sizeof(previous));
     owner = d; selected = mode; updates = 0; last_start = 0;
     if (!adopt) ESP_LOGI("fast_display", "PLAYER_DISPLAY_FULL,mode,%u,busy_us,%" PRId64, mode, timing.busy_us);
@@ -475,6 +483,7 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
      * the interval between the resumed image and the following image. */
     const int64_t activation_start = esp_timer_get_time();
     const int64_t gap = last_start ? activation_start - last_start : 0;
+    if (!line_moving) kept_black_note(drive_counters, frame, keep_black);
     const unsigned driven = moving_line_active()
         ? moving_line_prepare(drive_counters, frame, black, white, (uint64_t)activation_start)
         : drive_counters_prepare(drive_counters, frame, dither_black, dither_white, black, white);
@@ -483,6 +492,7 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
     if (error) { owner = NULL; return error; }
     const int64_t delivered = esp_timer_get_time();
     drive_counters_complete(drive_counters, black, white);
+    if (!line_moving) kept_black_push(drive_counters, keep_black);
     /* Keep a successor pending until an all-HOLD mask is delivered.
      * Fresh target changes produce active masks and defer this ending. */
     hold_end_pending = driven != 0;

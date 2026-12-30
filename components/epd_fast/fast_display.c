@@ -1,5 +1,7 @@
 #include "fast_display.h"
 #include "drive_counters.h"
+#include "kept_black.h"
+#include "moving_line.h"
 #include "gray_doses.h"
 #include "gray_plan.h"
 #include "gray_plan_parallel.h"
@@ -139,6 +141,25 @@ static int64_t last_start;
 static bool hold_end_pending;
 static int64_t scan_cost_us = 40000;
 
+static volatile bool line_moving;
+static volatile bool keep_black;
+
+void fast_display_keep_black(bool on) { keep_black = on; }
+
+void fast_display_set_moving_line(bool moving)
+{
+    line_moving = moving;
+    moving_line_set(moving, (uint32_t)(esp_timer_get_time() / 1000));
+}
+
+int64_t fast_display_clean_due_us(ssd1681_handle_t d)
+{
+    if (!d || d != owner || selected != DISPLAY_DITHERED) return INT64_MAX;
+    const int64_t now = esp_timer_get_time();
+    const uint32_t due = moving_line_due_ms();
+    return due ? now + (int64_t)(int32_t)(due - (uint32_t)(now / 1000)) * 1000 : INT64_MAX;
+}
+
 unsigned fast_display_pending(ssd1681_handle_t d)
 {
     if (!d || d != owner) return 0;
@@ -181,6 +202,7 @@ static esp_err_t start_reference(ssd1681_handle_t d, const uint8_t *frame, displ
 {
     if (!d || !frame || mode >= DISPLAY_MODE_COUNT) return ESP_ERR_INVALID_ARG;
     owner = NULL; prepared = false;
+    moving_line_end();
     standard_last_scans = 0;
     if (adopt) memcpy(previous, frame, sizeof(previous));
     if (mode == DISPLAY_STANDARD) {
@@ -264,6 +286,7 @@ static esp_err_t start_reference(ssd1681_handle_t d, const uint8_t *frame, displ
     }
     if (error) return error;
     if (!gray) drive_counters_seed(drive_counters, frame);
+    kept_black_reset();
     if (!adopt) memcpy(previous, frame, sizeof(previous));
     owner = d; selected = mode; updates = 0; last_start = 0;
     if (!adopt) ESP_LOGI("fast_display", "PLAYER_DISPLAY_FULL,mode,%u,busy_us,%" PRId64, mode, timing.busy_us);
@@ -284,6 +307,7 @@ esp_err_t fast_display_finish(ssd1681_handle_t d, const uint8_t *frame)
 {
     if (!d || !frame) return ESP_ERR_INVALID_ARG;
     owner = NULL; prepared = false;
+    moving_line_end();
     hold_end_pending = false;
     /* The final full refresh is reserved by the lifetime cap, so preparing another fast waveform
      * can be rejected here even though cleaning succeeded. */
@@ -442,6 +466,8 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
         return ESP_OK;
     }
     if (selected == DISPLAY_GRAYSCALE) return gray_update(d, frame);
+    if (dither_black == 8 && dither_white == 8) moving_line_service(drive_counters, (uint64_t)esp_timer_get_time());
+    else moving_line_end();
     if (!hold_end_pending && !drive_counters->pending_pixels &&
         !memcmp(previous, frame, sizeof(previous))) return ESP_OK;
     const int64_t remaining = last_start + fast_display_drive_period_us(selected) - esp_timer_get_time();
@@ -457,12 +483,16 @@ esp_err_t fast_display_update(ssd1681_handle_t d, const uint8_t *frame)
      * the interval between the resumed image and the following image. */
     const int64_t activation_start = esp_timer_get_time();
     const int64_t gap = last_start ? activation_start - last_start : 0;
-    unsigned driven = drive_counters_prepare(drive_counters, frame, dither_black, dither_white, black, white);
+    if (!line_moving) kept_black_note(drive_counters, frame, keep_black);
+    const unsigned driven = moving_line_active()
+        ? moving_line_prepare(drive_counters, frame, black, white, (uint64_t)activation_start)
+        : drive_counters_prepare(drive_counters, frame, dither_black, dither_white, black, white);
     const int64_t masks_done = esp_timer_get_time();
     if (!error) error = ssd1681_vendor_mixed_scan(d, black, white, sizeof(previous), &timing);
     if (error) { owner = NULL; return error; }
     const int64_t delivered = esp_timer_get_time();
     drive_counters_complete(drive_counters, black, white);
+    if (!line_moving) kept_black_push(drive_counters, keep_black);
     /* Keep a successor pending until an all-HOLD mask is delivered.
      * Fresh target changes produce active masks and defer this ending. */
     hold_end_pending = driven != 0;
